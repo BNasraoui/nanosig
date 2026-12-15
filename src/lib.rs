@@ -1,16 +1,28 @@
 //! Local inference for NanoSig Tiny. The caller supplies packed weights.
 #![forbid(unsafe_code)]
 
+const MAX_POSTS: usize = 100;
+const POST_BYTES: usize = 160;
+const WIDTH: usize = 128;
+const HEADS: usize = 4;
+const HEAD_WIDTH: usize = WIDTH / HEADS;
+const PACKED_BYTES: usize = 138_900;
+const DECODED_VALUES: usize = 130_944;
+const PROJECTION_SIZE: usize = (WIDTH + 1) * WIDTH;
+
+type Vector = [f32; WIDTH];
+type Head = [f32; HEAD_WIDTH];
+
 /// A decoded Q8 checkpoint, reusable across comparisons.
 pub struct Model(Vec<f32>);
 
 impl Model {
     /// Decode the input-major Tiny format. Only load trusted checkpoints.
     pub fn from_bytes(mut blob: &[u8]) -> Result<Self, &'static str> {
-        if blob.len() != 138900 {
+        if blob.len() != PACKED_BYTES {
             return Err("expected 138900 packed bytes");
         }
-        let mut values = Vec::with_capacity(130944);
+        let mut values = Vec::with_capacity(DECODED_VALUES);
         let read = |b: &[u8; 4]| f32::from_le_bytes(*b);
         for (i, o) in [
             (257, 16),
@@ -51,76 +63,24 @@ impl Model {
     /// Embedded NUL bytes are reserved for padding.
     pub fn embed(&self, texts: &[&str]) -> Result<[f32; 128], &'static str> {
         let n = texts.len();
-        if !(1..=100).contains(&n) {
+        if !(1..=MAX_POSTS).contains(&n) {
             return Err("expected 1 to 100 posts");
         }
+        let (encoder, projections) = self.0.split_at(DECODED_VALUES - 2 * PROJECTION_SIZE);
+        let (attention, output) = projections.split_at(PROJECTION_SIZE);
         let mut states = Vec::with_capacity(n);
         for text in texts {
-            if text.trim().is_empty() || text.contains('\0') {
-                return Err("blank post or embedded NUL");
-            }
-            let b = text.as_bytes();
-            let mut row = [0u8; 160];
-            if b.len() <= 160 {
-                row[..b.len()].copy_from_slice(b);
-            } else {
-                row[..80].copy_from_slice(&b[..80]);
-                row[80..].copy_from_slice(&b[b.len() - 80..]);
-            }
-            states.push(post(&row, &self.0));
+            states.push(encode_post(text, encoder)?);
         }
-        let mut max = [f32::NEG_INFINITY; 128];
-        let mut sum = [0.; 128];
-        let mut sq = [0.; 128];
-        let tail = &self.0[130944 - 2 * 129 * 128..];
-        for (query, residual) in &states {
-            let mut vec = [0.; 128];
-            for offset in [0, 32, 64, 96] {
-                let mut scores = [0.; 100];
-                let mut best = f32::NEG_INFINITY;
-                for (s, (row, _)) in scores.iter_mut().zip(&states) {
-                    let mut dot = 0.;
-                    for j in offset..offset + 32 {
-                        dot += query[j] * row[j + 128];
-                    }
-                    *s = dot / 32f32.sqrt();
-                    best = best.max(*s);
-                }
-                let mut sum = 0.;
-                for (&s, (row, _)) in scores.iter().zip(&states) {
-                    let w = (s - best).exp();
-                    sum += w;
-                    for j in offset..offset + 32 {
-                        vec[j] += w * row[j + 256];
-                    }
-                }
-                for v in &mut vec[offset..offset + 32] {
-                    *v /= sum;
-                }
-            }
-            let h = linear::<128>(&vec, &mut &tail[..]);
-            for k in 0..128 {
-                let v = h[k] + residual[k];
 
-                sum[k] += v;
-                sq[k] += v * v;
-                max[k] = max[k].max(v);
-            }
+        let mut pool = Pool::default();
+        for state in &states {
+            let context = state.attend(&states);
+            let projected = linear(&context, &mut &attention[..]);
+            pool.add(projected, &state.residual);
         }
-        for k in 0..128 {
-            let mean = sum[k] / n as f32;
-            let sd = ((sq[k] / n as f32 - mean * mean).max(0.) + 1e-6).sqrt();
-            max[k] = 0.65 * (mean + sd) + 0.35 * max[k];
-        }
-        let mut out = linear::<128>(&max, &mut &tail[129 * 128..]);
-        let norm = out.iter().map(|x| x * x).sum::<f32>().sqrt();
-        if !norm.is_finite() || norm < 1e-12 {
-            return Err("degenerate embedding");
-        }
-        for v in &mut out {
-            *v /= norm;
-        }
-        Ok(out)
+        let pooled = pool.finish(n);
+        normalize(linear(&pooled, &mut &output[..]))
     }
 
     /// Raw cosine between two post collections. This is not a probability.
@@ -134,18 +94,113 @@ impl Model {
             .clamp(-1., 1.))
     }
 }
+
+fn normalize(mut out: Vector) -> Result<Vector, &'static str> {
+    let norm = out.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if !norm.is_finite() || norm < 1e-12 {
+        return Err("degenerate embedding");
+    }
+    for v in &mut out {
+        *v /= norm;
+    }
+    Ok(out)
+}
+
+struct State {
+    queries: [Head; HEADS],
+    keys: [Head; HEADS],
+    values: [Head; HEADS],
+    residual: Vector,
+}
+
+impl State {
+    fn attend(&self, states: &[Self]) -> Vector {
+        let mut context = [0.; WIDTH];
+        let (heads, _) = context.as_chunks_mut::<HEAD_WIDTH>();
+        for (head, output) in heads.iter_mut().enumerate() {
+            self.attend_head(head, states, output);
+        }
+        context
+    }
+
+    fn attend_head(&self, head: usize, states: &[Self], output: &mut Head) {
+        let query = &self.queries[head];
+        let mut scores = [0.; MAX_POSTS];
+        let mut best = f32::NEG_INFINITY;
+        for (score, state) in scores.iter_mut().zip(states) {
+            let key = &state.keys[head];
+            let dot = query.iter().zip(key).map(|(q, k)| q * k).sum::<f32>();
+            *score = dot / (HEAD_WIDTH as f32).sqrt();
+            best = best.max(*score);
+        }
+        // Subtract the largest logit before exponentiating to avoid overflow.
+        let mut total = 0.;
+        for (score, state) in scores.iter().zip(states) {
+            let weight = (score - best).exp();
+            total += weight;
+            let value = &state.values[head];
+            for (dst, v) in output.iter_mut().zip(value) {
+                *dst += weight * v;
+            }
+        }
+        for v in output {
+            *v /= total;
+        }
+    }
+}
+
+struct Pool {
+    sum: Vector,
+    squares: Vector,
+    peak: Vector,
+}
+
+impl Default for Pool {
+    fn default() -> Self {
+        Self {
+            sum: [0.; WIDTH],
+            squares: [0.; WIDTH],
+            peak: [f32::NEG_INFINITY; WIDTH],
+        }
+    }
+}
+
+impl Pool {
+    fn add(&mut self, projected: Vector, residual: &Vector) {
+        for i in 0..WIDTH {
+            let v = projected[i] + residual[i];
+            self.sum[i] += v;
+            self.squares[i] += v * v;
+            self.peak[i] = self.peak[i].max(v);
+        }
+    }
+
+    fn finish(self, n: usize) -> Vector {
+        std::array::from_fn(|i| {
+            let mean = self.sum[i] / n as f32;
+            let sd = ((self.squares[i] / n as f32 - mean * mean).max(0.) + 1e-6).sqrt();
+            0.65 * (mean + sd) + 0.35 * self.peak[i]
+        })
+    }
+}
+
 #[inline]
 fn linear<const N: usize>(x: &[f32], w: &mut &[f32]) -> [f32; N] {
     let rows = w.split_off(..N * x.len()).unwrap().as_chunks::<N>().0;
     let mut y = [0.; N];
     y.copy_from_slice(w.split_off(..N).unwrap());
-    for (&v, row) in x.iter().zip(rows) {
+    // All input widths are even. Pair rows to halve output loads and stores
+    // while keeping the accumulation order identical for each component.
+    assert!(x.len().is_multiple_of(2));
+    for (&[a, b], [first, second]) in x.as_chunks::<2>().0.iter().zip(rows.as_chunks::<2>().0) {
         for k in 0..N {
-            y[k] += v * row[k];
+            y[k] += a * first[k];
+            y[k] += b * second[k];
         }
     }
     y
 }
+
 fn conv<const I: usize, const O: usize>(x: &[[f32; I]], y: &mut [[f32; O]], m: &mut &[f32]) {
     let w = m.split_off(..(5 * I + 1) * O).unwrap();
     for (i, row) in y.iter_mut().enumerate() {
@@ -155,23 +210,53 @@ fn conv<const I: usize, const O: usize>(x: &[[f32; I]], y: &mut [[f32; O]], m: &
         }
     }
 }
-fn post(bytes: &[u8; 160], mut m: &[f32]) -> ([f32; 384], [f32; 128]) {
-    let emb = m.split_off(..257 * 16).unwrap().as_chunks::<16>().0;
-    let mut x = [[0.; 16]; 164];
-    let n = bytes.iter().rposition(|&v| v != 0).unwrap_or(0) + 1;
-    for (i, &b) in bytes[..n].iter().enumerate() {
-        if b != 0 {
-            x[i + 2] = emb[b as usize + 1];
-        }
+
+fn encode_post(text: &str, mut m: &[f32]) -> Result<State, &'static str> {
+    if text.trim().is_empty() || text.contains('\0') {
+        return Err("blank post or embedded NUL");
     }
+    let bytes = text.as_bytes();
+    let mut clipped = [0; POST_BYTES];
+    let bytes = if bytes.len() > POST_BYTES {
+        const HALF: usize = POST_BYTES / 2;
+        clipped[..HALF].copy_from_slice(&bytes[..HALF]);
+        clipped[HALF..].copy_from_slice(&bytes[bytes.len() - HALF..]);
+        &clipped[..]
+    } else {
+        bytes
+    };
+
+    let embeddings = m.split_off(..257 * 16).unwrap().as_chunks::<16>().0;
+    let mut x = [[0.; 16]; POST_BYTES + 4];
+    for (dst, &b) in x[2..].iter_mut().zip(bytes) {
+        *dst = embeddings[b as usize + 1];
+    }
+    let n = bytes.len();
     let mut h = [[0.; 48]; 84];
     // Keep the convolution halo even where early padding begins.
     let count = n.div_ceil(4);
     conv(&x, &mut h[2..2 + (2 * count + 1).min(80)], &mut m);
     let mut y = [[0.; 64]; 40];
     conv(&h, &mut y[..count], &mut m);
+    let stats = post_statistics(&y[..count]);
+    let mut a = linear::<WIDTH>(&stats, &mut m);
+    layer_norm(&mut a, m.split_off(..2 * WIDTH).unwrap());
+    let qkv = linear::<{ 3 * WIDTH }>(&a, &mut m);
+    let (heads, _) = qkv.as_chunks::<HEAD_WIDTH>();
+    let (groups, _) = heads.as_chunks::<HEADS>();
+    Ok(State {
+        queries: groups[0],
+        keys: groups[1],
+        values: groups[2],
+        residual: a,
+    })
+}
+
+// The convolution has already applied ReLU, so zero is a valid initial peak.
+fn post_statistics(rows: &[[f32; 64]]) -> [f32; 192] {
+    let count = rows.len();
     let mut z = [0.; 192];
-    for row in &y[..count] {
+    for row in rows {
         for k in 0..64 {
             let v = row[k];
             z[k] += v;
@@ -183,14 +268,15 @@ fn post(bytes: &[u8; 160], mut m: &[f32]) -> ([f32; 384], [f32; 128]) {
         z[k] /= count as f32;
         z[64 + k] = (z[64 + k] / count as f32 - z[k] * z[k]).max(1e-6).sqrt();
     }
-    let mut a = linear::<128>(&z, &mut m);
-    let mean = a.iter().sum::<f32>() / 128.;
-    let sd = (a.iter().map(|x| (x - mean) * (x - mean)).sum::<f32>() / 128. + 1e-5).sqrt();
-    let ln = m.split_off(..256).unwrap();
-    for k in 0..128 {
-        a[k] = (a[k] - mean) / sd * ln[k] + ln[128 + k];
+    z
+}
+
+fn layer_norm(a: &mut Vector, ln: &[f32]) {
+    let mean = a.iter().sum::<f32>() / WIDTH as f32;
+    let sd = (a.iter().map(|x| (x - mean) * (x - mean)).sum::<f32>() / WIDTH as f32 + 1e-5).sqrt();
+    for k in 0..WIDTH {
+        a[k] = (a[k] - mean) / sd * ln[k] + ln[WIDTH + k];
     }
-    (linear(&a, &mut m), a)
 }
 
 #[cfg(test)]
@@ -201,6 +287,32 @@ mod tests {
         let mut blob = vec![0u8; 138900];
         blob[138388..138392].copy_from_slice(&1f32.to_le_bytes());
         Model::from_bytes(&blob).unwrap()
+    }
+
+    #[test]
+    fn paired_rows_preserve_accumulation_order() {
+        // A regrouped sum would lose the small terms after cancellation.
+        let weights = [1e8, 2., 0., 3., -1e8, 4., 2., 5., 0., 1.];
+        let mut cursor = &weights[..];
+        let result = linear::<2>(&[1., 1., 1., 1.], &mut cursor);
+        assert_eq!(result, [2., 15.]);
+        assert!(cursor.is_empty());
+    }
+
+    #[test]
+    fn each_attention_head_uses_its_own_values() {
+        let state = |offset: f32| State {
+            queries: [[0.; HEAD_WIDTH]; HEADS],
+            keys: [[0.; HEAD_WIDTH]; HEADS],
+            values: std::array::from_fn(|i| [i as f32 + offset; HEAD_WIDTH]),
+            residual: [0.; WIDTH],
+        };
+        let states = [state(0.), state(2.)];
+        let context = states[0].attend(&states);
+        // Equal logits give the arithmetic mean of the two values.
+        for (i, head) in context.as_chunks::<HEAD_WIDTH>().0.iter().enumerate() {
+            assert_eq!(*head, [i as f32 + 1.; HEAD_WIDTH]);
+        }
     }
 
     #[test]

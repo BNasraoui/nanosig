@@ -36,3 +36,9 @@ The raw cosine ranges from −1 to 1. It measures overlap in the representation.
 The library has no external dependencies and makes no network requests.
 
 Keep private text, embeddings and model files out of Git. Please use invented examples in public issues and contributions.
+
+## Benchmark the encoder
+
+Run `cargo run --offline --release --example benchmark` for a local timing check using synthetic inputs and weights. Append `-- /path/to/tiny.bin` to use a trusted checkpoint. The benchmark reports median time per collection after warmup, excluding weight decoding and text generation.
+
+Each post is encoded independently before attention compares every pair of posts. With the 160-byte limit, encoding work grows linearly with the number of posts and attention work grows quadratically. The encoder accumulates one attention head at a time, so it never stores a full matrix of pair scores.
