@@ -8,3 +8,11 @@ description = "Local text collection embeddings and similarity scoring"
 [profile.release]
 lto = true
 codegen-units = 1
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+# Tensor dimensions and collection lengths are bounded by the model.
+cast_precision_loss = "allow"
+# Fused operations change rounding relative to the reference encoder.
+suboptimal_flops = "allow"

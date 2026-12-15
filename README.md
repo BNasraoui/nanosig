@@ -27,7 +27,7 @@ With a local packed Tiny checkpoint, run the [example](examples/compare.rs).
 cargo run --offline --release --example compare -- /path/to/tiny.bin
 ```
 
-Load trusted weights once with `Model::from_bytes`. Pass one to 100 nonblank strings to `embed`, or two such slices to `similarity`. Each post uses up to 160 UTF-8 bytes. Longer posts retain the first and last 80 bytes. The decoder expects the 138,900-byte input-major Q8 layout in [src/lib.rs](src/lib.rs).
+Load trusted weights once with `Model::from_bytes`. Pass one to 100 nonblank strings to `embed`, or two such slices to `similarity`. Each post uses up to 160 UTF-8 bytes. Longer posts retain the first and last 80 bytes. The decoder expects the 138,900-byte input-major Q8 layout in [src/weights.rs](src/weights.rs).
 
 The raw cosine ranges from −1 to 1. It measures overlap in the representation. Topic, formatting, repeated phrases and publication date can all affect it. A score of 0.9 does not mean a 90% probability of shared authorship. Do not use a score to establish identity.
 
@@ -41,4 +41,4 @@ Keep private text, embeddings and model files out of Git. Please use invented ex
 
 Run `cargo run --offline --release --example benchmark` for a local timing check using synthetic inputs and weights. Append `-- /path/to/tiny.bin` to use a trusted checkpoint. The benchmark reports median time per collection after warmup, excluding weight decoding and text generation.
 
-Each post is encoded independently before attention compares every pair of posts. With the 160-byte limit, encoding work grows linearly with the number of posts and attention work grows quadratically. The encoder accumulates one attention head at a time, so it never stores a full matrix of pair scores.
+Each post is encoded independently before attention compares every pair of posts. With the 160-byte limit, encoding work grows linearly with the number of posts and attention work grows quadratically. The encoder computes all four attention scores for one query at a time, so it never stores a full matrix of pair scores.

@@ -6,7 +6,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let bytes = match std::env::args_os().nth(1) {
         Some(path) => std::fs::read(path)?,
         // A repeated byte gives finite scales, weights and biases in every layer.
-        None => vec![0x38; 138_900],
+        None => vec![0x38; Model::PACKED_BYTES],
     };
     let model = Model::from_bytes(&bytes)?;
     for count in [1, 10, 50, 100] {

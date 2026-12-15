@@ -1,11 +1,15 @@
 # Default deny. Add new source files explicitly after review.
 *
 !/.gitignore
-!/README.md
-!/Cargo.toml
 !/Cargo.lock
-!/src/
-!/src/lib.rs
+!/Cargo.toml
+!/README.md
 !/examples/
-!/examples/compare.rs
 !/examples/benchmark.rs
+!/examples/compare.rs
+!/src/
+!/src/attention.rs
+!/src/encoder.rs
+!/src/lib.rs
+!/src/tests.rs
+!/src/weights.rs
