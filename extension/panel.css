@@ -1,0 +1,432 @@
+/* Aether Rose */
+:root {
+  --bg: #000000;
+  --ink: #e0def4;
+  --mauve: #908caa;
+  --rose: #eb6f92;
+  --rosegold: #ebbcba;
+  --gold: #c4a56a;
+  --iris: #c4a7e7;
+  --amber: #f6c177;
+  --line: rgba(224, 222, 244, 0.14);
+  --quiet: rgba(224, 222, 244, 0.22);
+  --surface: #0c0b10;
+  --surface2: #16141c;
+  --primary-hover: #f3d3d1;
+  --display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --mono: 'Fragment Mono', ui-monospace, Menlo, Consolas, monospace;
+
+  color-scheme: dark;
+  accent-color: var(--rosegold);
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+::selection {
+  background: var(--rosegold);
+  color: var(--bg);
+}
+:focus-visible {
+  outline: 1px solid var(--rosegold);
+  outline-offset: 3px;
+}
+
+body {
+  margin: auto;
+  max-width: 560px;
+}
+header,
+header span,
+button,
+.actions,
+.row,
+h2,
+label,
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 16px;
+}
+header span {
+  font: 12px var(--mono);
+  color: var(--mauve);
+  gap: 5px;
+}
+main {
+  padding: 20px 16px 60px;
+}
+h1,
+h2 {
+  font: normal 32px/1.12 var(--display);
+  margin: 0 0 16px;
+}
+h2 {
+  font-size: 26px;
+  margin: 24px 0 12px;
+}
+p {
+  font-size: 13px;
+  color: var(--mauve);
+  margin: 10px 0 16px;
+}
+small {
+  display: block;
+  color: var(--mauve);
+  margin-bottom: 9px;
+  font: 11px/1.5 var(--mono);
+  letter-spacing: 0.2em;
+}
+code,
+h2 span,
+.row b {
+  font: 12px/1.5 var(--mono);
+  color: var(--iris);
+}
+
+button,
+textarea,
+select,
+input {
+  color: inherit;
+  font: inherit;
+  background: var(--surface);
+  border: 1px solid var(--quiet);
+  border-radius: 3px;
+  padding: 10px 12px;
+}
+button {
+  font-weight: 550;
+  cursor: pointer;
+  justify-content: center;
+}
+button:where(:enabled:hover),
+summary:hover {
+  color: var(--rosegold);
+  border-color: currentColor;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.primary,
+.accent {
+  background: var(--rosegold);
+  color: var(--surface);
+  border-color: transparent;
+}
+:is(.primary, .accent):enabled:hover {
+  background: var(--primary-hover);
+}
+#home,
+.danger,
+.back {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+#home {
+  font: 600 24px var(--display);
+  letter-spacing: -0.03em;
+}
+.back,
+.danger {
+  font-size: 13px;
+  margin: 8px 0 14px;
+  color: var(--gold);
+}
+.danger {
+  color: var(--rose);
+}
+:is(.back, .danger):enabled:hover {
+  color: var(--rosegold);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.actions button {
+  flex: 1;
+  padding: 10px 4px;
+  font-size: 13px;
+}
+textarea,
+select,
+input:not([type='checkbox']),
+.wide {
+  display: block;
+  width: 100%;
+  margin-bottom: 10px;
+}
+textarea {
+  resize: vertical;
+  min-height: 100px;
+  padding: 14px;
+}
+::placeholder {
+  color: var(--mauve);
+}
+label,
+article {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  white-space: pre-wrap;
+  align-items: start;
+}
+label {
+  cursor: pointer;
+}
+input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+progress {
+  width: 100%;
+}
+blockquote,
+.warn {
+  background: var(--surface2);
+  padding: 14px;
+  border-radius: 6px;
+  margin: 12px 0 20px;
+  white-space: pre-wrap;
+  max-height: 150px;
+  overflow: auto;
+}
+.warn {
+  color: var(--amber);
+}
+body > [role='status']:not(:empty) {
+  position: fixed;
+  bottom: 14px;
+  inset-inline: 16px;
+  margin: auto;
+  max-width: 528px;
+  background: var(--surface2);
+  border: 1px solid var(--quiet);
+  padding: 14px;
+  border-radius: 6px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.8);
+}
+
+/* Collection and library */
+.hero,
+.takeaway,
+.evidence {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 16px;
+}
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-bottom: 22px;
+}
+.hero svg {
+  position: absolute;
+  z-index: -1;
+  right: -10%;
+  width: 53%;
+  top: 10%;
+  fill: none;
+  stroke: var(--rosegold);
+  stroke-width: 0.85;
+  opacity: 0.8;
+}
+.hero small,
+.takeaway small {
+  color: var(--rosegold);
+}
+.hero h1 {
+  width: 66%;
+  margin-bottom: 7px;
+  font-size: clamp(23px, 8vw, 34px);
+}
+.hero p {
+  width: 65%;
+  color: var(--ink);
+  margin: 0 0 17px;
+}
+.tools {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  margin: 20px 0 12px;
+  padding-top: 16px;
+}
+.tools h2,
+.tools button {
+  margin: 0;
+}
+h2 span,
+.row b {
+  background: var(--surface2);
+  padding: 4px 8px;
+  border-radius: 3px;
+}
+.empty {
+  text-align: center;
+  padding: 22px 10%;
+  border: 1px dashed var(--quiet);
+  border-radius: 6px;
+}
+.empty p {
+  margin: 5px 0 0;
+}
+.row {
+  width: 100%;
+  margin: 7px 0;
+  text-align: left;
+  gap: 10px;
+}
+.row strong {
+  flex: 1;
+}
+.row span {
+  font-size: 12px;
+  color: var(--mauve);
+  font-weight: 500;
+}
+.row span:last-child {
+  font-size: 21px;
+}
+
+/* Comparisons */
+.evidence {
+  margin: 12px 0 16px;
+}
+.evidence h2,
+.takeaway h2,
+.context h2 {
+  font-size: 24px;
+  margin: 0 0 7px;
+}
+.evidence p:last-child {
+  margin-bottom: 0;
+}
+.evidence code,
+.context code,
+.standing code {
+  margin-left: auto;
+  white-space: nowrap;
+}
+summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 600;
+}
+details {
+  border-top: 1px solid var(--line);
+}
+.evidence summary {
+  padding-bottom: 0;
+}
+.context {
+  margin: 14px 0 18px;
+}
+.context label {
+  padding: 8px 0;
+}
+.context p {
+  margin: 8px 0 12px;
+}
+.standing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30% 56px;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  padding: 6px 0;
+}
+.track,
+.track span {
+  display: block;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.track span {
+  background: var(--mauve);
+}
+.standing strong + .track span {
+  background: var(--iris);
+}
+.pair-heading {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  margin: 0 0 16px;
+  max-height: none;
+}
+.pair-heading div {
+  border-left: 2px solid var(--rosegold);
+  padding-left: 10px;
+  min-width: 0;
+}
+.pair-heading div + div {
+  border-color: var(--iris);
+}
+.pair-heading span {
+  display: block;
+  font-size: 12px;
+  color: var(--mauve);
+}
+.takeaway p {
+  margin: 7px 0 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.52;
+}
+.pair-result {
+  margin: 4px 0 14px;
+}
+.pair-result h2 {
+  font-size: 26px;
+  margin: 0;
+}
+.pair-result .comparison-count {
+  margin: 10px 0;
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+}
+.comparison-count strong {
+  color: var(--iris);
+  font: bold 15px var(--mono);
+}
+.pair-result .omitted {
+  font-size: 12px;
+  color: var(--mauve);
+}
+.rank-label {
+  margin-top: 20px;
+}
+main:has(.pair-heading) {
+  padding-block: 12px;
+}
+main:has(.pair-heading) h1 {
+  font-size: 27px;
+  margin-bottom: 12px;
+}
+main:has(.pair-heading) .back {
+  margin: 4px 0 10px;
+}
+main:has(.pair-heading) .caption {
+  margin: 8px 0;
+}

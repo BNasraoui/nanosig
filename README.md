@@ -6,7 +6,9 @@ For example, how similar are the writing styles in two sets of forum posts? A si
 
 NanoSig uses a trained model to summarize each collection as a 128-dimensional unit vector. It returns a single similarity score by comparing the two vectors using cosine similarity. Shared topics can also raise the score, so a close match alone cannot establish who wrote the text.
 
-**Source preview.** This repository contains the Tiny inference kernel and synthetic tests. Trained weights, datasets, calibration tables and browser integration are outside this initial release. The tests run without a checkpoint. Comparing real text requires compatible weights, which are not distributed here.
+## Browser extension
+
+[Build the Chrome or Brave extension](extension/README.md) to collect posts and compare writing locally. The default build uses character trigrams and needs no model download. The optional WebAssembly build uses the Rust Tiny encoder. Trained weights, datasets and calibration tables are excluded from this repository.
 
 ## Build and test
 
@@ -17,7 +19,21 @@ cargo test --offline
 cargo build --offline --release
 ```
 
-The library also compiles for the wasm32-unknown-unknown target. A browser will need a separate JavaScript interface.
+### Target-specific builds
+
+For a local benchmark, let Rust use the build machine’s CPU instructions. Keep the default target for binaries that need to run on other CPUs.
+
+```sh
+RUSTFLAGS="-C target-cpu=native" cargo run --offline --release --example benchmark
+```
+
+For a WebAssembly runtime with SIMD support, enable `simd128` when building the consuming application. The following command builds the library alone.
+
+```sh
+RUSTFLAGS="-C target-feature=+simd128" cargo build --offline --release --target wasm32-unknown-unknown
+```
+
+Omit the flag for runtimes without SIMD. The extension includes a JavaScript interface in [tiny.mjs](extension/tiny.mjs).
 
 ## Compare two collections
 

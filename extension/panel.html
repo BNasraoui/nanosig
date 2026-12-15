@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NanoSig</title>
+  <link rel="stylesheet" href="panel.css" />
+  <header>
+    <button id="home" aria-label="NanoSig home">
+      <svg width="32" height="32" viewBox="0 0 32 32">
+        <rect width="32" height="32" rx="3" fill="var(--rosegold)" />
+        <path
+          d="M5 19h4l4-11 2 16 4-16 2 12 2-6h4"
+          stroke="var(--surface)"
+          stroke-width="2.3"
+          stroke-linejoin="round"
+          fill="none"
+        /></svg
+      >NanoSig
+    </button>
+    <span
+      ><svg
+        width="14"
+        height="14"
+        viewBox="0 0 16 16"
+        stroke="currentColor"
+        stroke-width="1.5"
+        fill="none"
+      >
+        <rect x="3" y="7" width="10" height="7" rx="2" />
+        <path d="M5 7V5a3 3 0 0 1 6 0v2" /></svg
+      >Local only</span
+    >
+  </header>
+  <main></main>
+  <div role="status"></div>
+  <script type="module" src="panel.mjs"></script>
+</html>
