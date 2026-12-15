@@ -1,6 +1,10 @@
 # NanoSig
 
-NanoSig is a small Rust library for comparing collections of writing locally. It converts a collection into a 128-dimensional unit vector and compares two vectors by cosine similarity. The library has no external dependencies and makes no network requests.
+NanoSig is a lightweight Rust library for **stylometry**, the statistical study of writing style. It compares two collections of text on your device, without sending the text anywhere.
+
+For example, how similar are the writing styles in two sets of forum posts? A single post might contain an unusual phrase or a string of exclamation marks. Across many posts, recurring patterns in punctuation, capitalization and word choice can reveal more about how someone writes.
+
+NanoSig uses a trained model to summarize each collection as a 128-dimensional unit vector. It returns a single similarity score by comparing the two vectors using cosine similarity. Shared topics can also raise the score, so a close match alone cannot establish who wrote the text.
 
 **Source preview.** This repository contains the Tiny inference kernel and synthetic tests. Trained weights, datasets, calibration tables and browser integration are outside this initial release. The tests run without a checkpoint. Comparing real text requires compatible weights, which are not distributed here.
 
@@ -28,5 +32,7 @@ Load trusted weights once with `Model::from_bytes`. Pass one to 100 nonblank str
 The raw cosine ranges from −1 to 1. It measures overlap in the representation. Topic, formatting, repeated phrases and publication date can all affect it. A score of 0.9 does not mean a 90% probability of shared authorship. Do not use a score to establish identity.
 
 ## Privacy
+
+The library has no external dependencies and makes no network requests.
 
 Keep private text, embeddings and model files out of Git. Please use invented examples in public issues and contributions.
