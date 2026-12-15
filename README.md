@@ -1,0 +1,32 @@
+# NanoSig
+
+NanoSig is a small Rust library for comparing collections of writing locally. It converts a collection into a 128-dimensional unit vector and compares two vectors by cosine similarity. The library has no external dependencies and makes no network requests.
+
+**Source preview.** This repository contains the Tiny inference kernel and synthetic tests. Trained weights, datasets, calibration tables and browser integration are outside this initial release. The tests run without a checkpoint. Comparing real text requires compatible weights, which are not distributed here.
+
+## Build and test
+
+Use a recent stable Rust toolchain with the 2024 edition.
+
+```sh
+cargo test --offline
+cargo build --offline --release
+```
+
+The library also compiles for the wasm32-unknown-unknown target. A browser will need a separate JavaScript interface.
+
+## Compare two collections
+
+With a local packed Tiny checkpoint, run the [example](examples/compare.rs).
+
+```sh
+cargo run --offline --release --example compare -- /path/to/tiny.bin
+```
+
+Load trusted weights once with `Model::from_bytes`. Pass one to 100 nonblank strings to `embed`, or two such slices to `similarity`. Each post uses up to 160 UTF-8 bytes. Longer posts retain the first and last 80 bytes. The decoder expects the 138,900-byte input-major Q8 layout in [src/lib.rs](src/lib.rs).
+
+The raw cosine ranges from −1 to 1. It measures overlap in the representation. Topic, formatting, repeated phrases and publication date can all affect it. A score of 0.9 does not mean a 90% probability of shared authorship. Do not use a score to establish identity.
+
+## Privacy
+
+Keep private text, embeddings and model files out of Git. Please use invented examples in public issues and contributions.

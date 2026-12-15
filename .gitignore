@@ -1,0 +1,10 @@
+# Default deny. Add new source files explicitly after review.
+*
+!/.gitignore
+!/README.md
+!/Cargo.toml
+!/Cargo.lock
+!/src/
+!/src/lib.rs
+!/examples/
+!/examples/compare.rs
