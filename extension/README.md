@@ -4,7 +4,9 @@ Build a local library of writing samples, compare collections and see how much t
 
 ## Try it locally
 
-From the repository root, with Python 3 and a POSIX shell, run
+[Download Tiny](https://github.com/BNasraoui/nanosig/releases/download/v0.7.0/nanosig-chrome.zip) and unzip it into a fresh folder. [Character trigrams](https://github.com/BNasraoui/nanosig/releases/download/v0.7.0/nanosig-trigrams.zip) are available as an alternative.
+
+To package from source instead, use Python 3 and a POSIX shell from the repository root. The first build downloads the release ZIP into `dist/tiny-0.7.0.zip`. You can also put the downloaded ZIP there yourself for an offline build. The packager verifies the SHA-256 hashes of the two assets it uses. The installed extension never downloads a model.
 
 ```sh
 ./extension/build.sh
@@ -19,22 +21,30 @@ In Chrome or Brave 116 or later, open the extensions manager, enable developer m
 
 ## What the result means
 
-The default build counts overlapping three-character sequences in up to 4,096 UTF-16 code units per post. It hashes them into 4,096 bins, takes square roots of relative frequencies and compares unit vectors with cosine similarity. The result is sensitive to vocabulary.
+The default Tiny build encodes collections with a Rust neural network running in a local WebAssembly worker. Long posts contribute their first and last 80 bytes. For supported pairs the percentage shows how frequently different accounts in a historical sample scored at least that high. It does not give the probability that two accounts share a writer.
 
-* **Two collections** use 10 or 50 posts per side, selected reproducibly after removing links, mentions, duplicate and shared text. Compare the observed similarity to 99 random regroupings of those same posts. A low score relative to the regroupings suggests differences. A failure to distinguish the collections is inconclusive.
+Reference samples cover historical data science Twitter at 10 posts and three Reddit communities at 10 and 50 posts. The 50-post Twitter sample was too small. The reference sets have a different mix of topics and dates from many live pages. The rare-overlap label uses a reference tail below 1%. Observed false alarms on held-out 50-post Reddit pairs reached 13 in 648 (2.0%). Treat the label as exploratory.
+
+The optional trigram build counts overlapping three-character sequences in up to 4,096 UTF-16 code units per post. It hashes them into 4,096 bins, takes square roots of relative frequencies and compares unit vectors with cosine similarity. The result is sensitive to vocabulary.
+
+* **Two collections** use 10 or 50 posts per side, selected reproducibly after removing links, mentions, duplicate and shared text. Without a matching reference table, compare the observed similarity to 99 random regroupings of those same posts. A low score relative to the regroupings suggests differences. A failure to distinguish the collections is inconclusive.
 * **Library ranking** uses up to 100 distinct samples from each collection. Exact copies can affect ranking. Open a pair for the shared-text check. Group comparisons remove shared text across all selected collections and count first places over repeated draws of ten samples. Draws can overlap.
 * **One sample** compares its average similarity to other samples against the same measure for up to 100 saved examples, excluding an exact copy. It needs ten distinct references. This is a relative ranking within one collection.
 
-## Optional Tiny build
+## Other builds
 
-The Rust model uses the first and last 80 bytes of long posts. To compile it into the extension with a compatible, trusted packed checkpoint, run
+Use `./extension/build.sh --trigrams` for an offline build without weights or reference tables.
+
+## Custom Tiny checkpoint
+
+To compile Tiny into the extension with a compatible, trusted packed checkpoint, run
 
 ```sh
 rustup target add wasm32-unknown-unknown
 ./extension/build.sh /path/to/tiny.bin
 ```
 
-This replaces the output ZIP. **The compiled WebAssembly module and ZIP contain the weights. Keep both private.** No checkpoint, author data or reference score tables are supplied here. The build works offline once the Rust target is installed. Both builds show the active method on the results screen. Neither infers a probability of common authorship.
+This replaces the output ZIP. The compiled WebAssembly module includes your weights. Custom builds omit the reference tables because calibration depends on the checkpoint. The build works offline once the Rust target is installed. Both builds show the active method on the results screen. Neither infers a probability of common authorship.
 
 ## Checks
 

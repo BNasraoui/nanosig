@@ -8,7 +8,9 @@ NanoSig uses a trained model to summarize each collection as a 128-dimensional u
 
 ## Browser extension
 
-[Build the Chrome or Brave extension](extension/README.md) to collect posts and compare writing locally. The default build uses character trigrams and needs no model download. The optional WebAssembly build uses the Rust Tiny encoder. Trained weights, datasets and calibration tables are excluded from this repository.
+[Download NanoSig Tiny for Chrome or Brave](https://github.com/BNasraoui/nanosig/releases/download/v0.7.0/nanosig-chrome.zip) · [Setup guide](extension/README.md)
+
+Tiny runs locally through WebAssembly. A separate character-trigram build works without trained weights. The source tree excludes the checkpoint, datasets and reference score tables.
 
 ## Build and test
 
