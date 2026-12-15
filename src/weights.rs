@@ -1,5 +1,13 @@
 use crate::{Model, WIDTH};
 
+// Group input rows so the compiler can keep each output in a register.
+// V8 with SIMD benefits from longer groups than the native builds.
+const ROWS: usize = if cfg!(all(target_arch = "wasm32", target_feature = "simd128")) {
+    8
+} else {
+    2
+};
+
 pub struct Linear<const INPUTS: usize, const OUTPUTS: usize> {
     rows: Box<[[f32; OUTPUTS]; INPUTS]>,
     bias: [f32; OUTPUTS],
@@ -9,17 +17,14 @@ impl<const INPUTS: usize, const OUTPUTS: usize> Linear<INPUTS, OUTPUTS> {
     #[inline]
     pub(crate) fn apply(&self, input: &[f32; INPUTS]) -> [f32; OUTPUTS] {
         const {
-            assert!(INPUTS.is_multiple_of(2));
+            assert!(INPUTS.is_multiple_of(ROWS));
         }
         let mut output = self.bias;
-        let (pairs, _) = input.as_chunks::<2>();
-        let (rows, _) = self.rows.as_chunks::<2>();
-
-        // Reuse each output load across two rows without reordering the additions.
-        for (&[a, b], [first, second]) in pairs.iter().zip(rows) {
+        let (blocks, _) = input.as_chunks::<ROWS>();
+        let (weights, _) = self.rows.as_chunks::<ROWS>();
+        for (values, rows) in blocks.iter().zip(weights) {
             for i in 0..OUTPUTS {
-                output[i] += a * first[i];
-                output[i] += b * second[i];
+                output[i] = (0..ROWS).fold(output[i], |sum, j| sum + values[j] * rows[j][i]);
             }
         }
         output
@@ -111,22 +116,32 @@ mod tests {
         bytes.extend(0.5_f32.to_le_bytes());
         bytes.extend(2.0_f32.to_le_bytes());
         bytes.extend([0xff, 2, 4, 0x80]);
+        bytes.extend([0; 12]);
         bytes.extend(1.0_f32.to_le_bytes());
         bytes.extend(3.0_f32.to_le_bytes());
 
-        let layer = Decoder(&bytes).linear::<2, 2>().unwrap();
-        let output = layer.apply(&[2., 1.]);
+        let layer = Decoder(&bytes).linear::<8, 2>().unwrap();
+        let output = layer.apply(&[2., 1., 0., 0., 0., 0., 0., 0.]);
         assert_eq!(output.map(f32::to_bits), [2., -245.].map(f32::to_bits));
     }
 
     #[test]
-    fn paired_rows_preserve_accumulation_order() {
+    fn row_groups_preserve_accumulation_order() {
         let layer = Linear {
-            rows: Box::new([[1e8, 2.], [0., 3.], [-1e8, 4.], [2., 5.]]),
+            rows: Box::new([
+                [1e8, 2.],
+                [0., 3.],
+                [-1e8, 4.],
+                [2., 5.],
+                [0.; 2],
+                [0.; 2],
+                [0.; 2],
+                [0.; 2],
+            ]),
             bias: [0., 1.],
         };
         assert_eq!(
-            layer.apply(&[1.; 4]).map(f32::to_bits),
+            layer.apply(&[1.; 8]).map(f32::to_bits),
             [2., 15.].map(f32::to_bits)
         );
     }

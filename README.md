@@ -31,6 +31,20 @@ Load trusted weights once with `Model::from_bytes`. Pass one to 100 nonblank str
 
 The raw cosine ranges from −1 to 1. It measures overlap in the representation. Topic, formatting, repeated phrases and publication date can all affect it. A score of 0.9 does not mean a 90% probability of shared authorship. Do not use a score to establish identity.
 
+## Update a collection as posts arrive
+
+Use `Model::embed` when all posts are available. If you need an updated result after each addition, keep a collection alive and call `push` for each new post.
+
+```rust
+let mut collection = model.collection();
+collection.push("Rain again!")?;
+let first = collection.embed()?;
+collection.push("Where did I leave my coat?")?;
+let updated = collection.embed()?;
+```
+
+The collection keeps 2 KiB of encoded values per post plus spare vector capacity. It holds no text. Each refresh recomputes attention across the full collection because a new post can change the contribution of every earlier post. Treat the encoded values as private.
+
 ## Privacy
 
 The library has no external dependencies and makes no network requests.
@@ -39,6 +53,6 @@ Keep private text, embeddings and model files out of Git. Please use invented ex
 
 ## Benchmark the encoder
 
-Run `cargo run --offline --release --example benchmark` for a local timing check using synthetic inputs and weights. Append `-- /path/to/tiny.bin` to use a trusted checkpoint. The benchmark reports median time per collection after warmup, excluding weight decoding and text generation.
+Run `cargo run --offline --release --example benchmark` for a local timing check using synthetic inputs and weights. Append `-- /path/to/tiny.bin` to use a trusted checkpoint. The benchmark reports median times after warmup. The first column measures a single embedding. The other columns measure the total time to refresh after every post, either rebuilding each prefix or reusing the previous post encodings. All timings exclude weight decoding and text generation.
 
 Each post is encoded independently before attention compares every pair of posts. With the 160-byte limit, encoding work grows linearly with the number of posts and attention work grows quadratically. The encoder computes all four attention scores for one query at a time, so it never stores a full matrix of pair scores.

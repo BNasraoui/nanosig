@@ -14,21 +14,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map(|i| format!("Sample number {i} café! ").repeat((i + 4) % 12 + 1))
             .collect();
         let texts: Vec<_> = samples.iter().map(String::as_str).collect();
-        let repetitions = 200 / count;
-        black_box(model.embed(&texts)?);
-        let mut times = [0.; 11];
-        for elapsed in &mut times {
-            let start = Instant::now();
-            for _ in 0..repetitions {
-                black_box(model.embed(black_box(&texts))?);
+        let once = median_ms(200 / count, || {
+            black_box(model.embed(black_box(&texts))?);
+            Ok(())
+        })?;
+        let rebuild = median_ms(1, || {
+            for length in 1..=count {
+                black_box(model.embed(black_box(&texts[..length]))?);
             }
-            *elapsed = start.elapsed().as_secs_f64() * 1000. / repetitions as f64;
-        }
-        times.sort_by(f64::total_cmp);
+            Ok(())
+        })?;
+        let incremental = median_ms(1, || {
+            let mut collection = model.collection();
+            for text in &texts {
+                collection.push(black_box(text))?;
+                black_box(collection.embed()?);
+            }
+            Ok(())
+        })?;
         println!(
-            "{count:3} posts   {:.4} ms per collection (median)",
-            times[5]
+            "{count:3} posts   once {once:.3} ms   all prefixes from scratch {rebuild:.3} ms   incremental {incremental:.3} ms"
         );
     }
     Ok(())
+}
+
+fn median_ms(
+    repetitions: usize,
+    mut run: impl FnMut() -> Result<(), &'static str>,
+) -> Result<f64, &'static str> {
+    run()?;
+    let mut times = [0.; 7];
+    for elapsed in &mut times {
+        let start = Instant::now();
+        for _ in 0..repetitions {
+            run()?;
+        }
+        *elapsed = start.elapsed().as_secs_f64() * 1000. / repetitions as f64;
+    }
+    times.sort_by(f64::total_cmp);
+    Ok(times[times.len() / 2])
 }

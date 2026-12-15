@@ -36,3 +36,24 @@ fn runs_full_batch_and_long_unicode_input() {
     let score = model.similarity(&["Sample"], &["Sample"]).unwrap();
     assert_eq!(score.to_bits(), 1_f32.to_bits());
 }
+
+#[test]
+fn failed_updates_leave_the_collection_unchanged() {
+    let model = fixture();
+    let mut collection = model.collection();
+    assert!(collection.embed().is_err());
+    assert!(collection.push(" ").is_err());
+    assert!(collection.push("embedded\0nul").is_err());
+    for _ in 0..MAX_POSTS {
+        collection.push("A post").unwrap();
+    }
+    assert!(collection.push("One too many").is_err());
+    assert_eq!(collection.states.len(), MAX_POSTS);
+    assert_eq!(
+        collection.embed().unwrap().map(f32::to_bits),
+        model
+            .embed(&["A post"; MAX_POSTS])
+            .unwrap()
+            .map(f32::to_bits)
+    );
+}
