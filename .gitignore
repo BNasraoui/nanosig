@@ -10,6 +10,11 @@
 !/src/
 !/src/attention.rs
 !/src/encoder.rs
+!/src/bag.rs
+!/src/lexicon.rs
+!/src/words.rs
+!/src/stylo.rs
+!/model.bin
 !/src/lib.rs
 !/src/tests.rs
 !/src/weights.rs
@@ -54,8 +59,3 @@
 !/extension/tests/portability.py
 !/extension/tests/smoke.py
 !/extension/package.py
-!/sub1mb/
-!/sub1mb/README.md
-!/sub1mb/sub1mb.mjs
-!/sub1mb/sub1mb.rs
-!/sub1mb/sub1mb.wasm

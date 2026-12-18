@@ -1,10 +1,31 @@
 use super::*;
 
+#[test]
+fn checkpoint_matches_v3_and_incremental_pooling() {
+    let model = Model::from_bytes(include_bytes!("../model.bin")).unwrap();
+    let unicode = "雨🌍".repeat(32);
+    let posts = ["Rain again!", "Where did I leave my coat?", &unicode];
+    let mut collection = model.collection();
+    // First coordinates from the optimized v3 WASM, including a split UTF-8 sequence.
+    for (post, expected) in posts
+        .iter()
+        .zip([-0.132_959_38, -0.143_207_1, -0.108_951_76])
+    {
+        let vector = model.embed(&[post]).unwrap();
+        assert!((vector[0] - expected).abs() < 1e-5);
+        collection.push(post).unwrap();
+    }
+    assert_eq!(
+        collection.embed().unwrap().map(f32::to_bits),
+        model.embed(&posts).unwrap().map(f32::to_bits)
+    );
+}
+
 fn fixture() -> Model {
-    // Synthetic head bias only. No trained parameters or text fixtures.
+    // Synthetic fuse_out bias only (FP16 1.0 = 0x3C00). No trained parameters or text fixtures.
     let mut blob = vec![0u8; Model::PACKED_BYTES];
-    let bias = Model::PACKED_BYTES - size_of::<Vector>();
-    blob[bias..bias + 4].copy_from_slice(&1f32.to_le_bytes());
+    let bias = Model::PACKED_BYTES - WIDTH * 2;
+    blob[bias..bias + 2].copy_from_slice(&0x3C00_u16.to_le_bytes());
     Model::from_bytes(&blob).unwrap()
 }
 
@@ -30,7 +51,7 @@ fn checks_post_boundaries() {
 #[test]
 fn runs_full_batch_and_long_unicode_input() {
     let model = fixture();
-    let text = "雪".repeat(101);
+    let text = "雪".repeat(1200);
     let a = model.embed(&[text.as_str(); 100]).unwrap();
     assert_eq!(a[0].to_bits(), 1_f32.to_bits());
     let score = model.similarity(&["Sample"], &["Sample"]).unwrap();
@@ -48,7 +69,7 @@ fn failed_updates_leave_the_collection_unchanged() {
         collection.push("A post").unwrap();
     }
     assert!(collection.push("One too many").is_err());
-    assert_eq!(collection.states.len(), MAX_POSTS);
+    assert_eq!(collection.count, MAX_POSTS);
     assert_eq!(
         collection.embed().unwrap().map(f32::to_bits),
         model

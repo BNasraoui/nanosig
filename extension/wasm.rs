@@ -1,11 +1,16 @@
 //! Single worker, synchronous calls. JS copies the result before the next call.
-use nanosig::Model;
+use nanosig::{Model, Vector, WIDTH};
 use std::cell::{OnceCell, RefCell};
 
 thread_local! {
     static MODEL: OnceCell<Model> = const { OnceCell::new() };
     static INPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-    static OUTPUT: RefCell<[f32; 128]> = const { RefCell::new([0.; 128]) };
+    static OUTPUT: RefCell<Vector> = const { RefCell::new([0.; WIDTH]) };
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn width() -> usize {
+    WIDTH
 }
 
 #[unsafe(no_mangle)]
@@ -20,7 +25,7 @@ pub extern "C" fn reserve(length: usize) -> *mut u8 {
 pub extern "C" fn embed() -> *const f32 {
     MODEL.with(|cell| {
         let model = cell.get_or_init(|| {
-            Model::from_bytes(include_bytes!(env!("TINY_WEIGHTS"))).expect("invalid weights")
+            Model::from_bytes(include_bytes!(env!("NANOSIG_WEIGHTS"))).expect("invalid weights")
         });
         INPUT
             .with_borrow(|bytes| encode(model, bytes))

@@ -2,6 +2,7 @@ const encoder = new TextEncoder()
 
 export function createEncoder(bytes) {
   const wasm = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports
+  const width = wasm.width()
   return (posts) => {
     if (!posts.length || posts.length > 100 || posts.some((t) => !t.trim() || t.includes('\0')))
       throw Error('Expected 1 to 100 nonblank samples without null characters.')
@@ -10,7 +11,7 @@ export function createEncoder(bytes) {
     new Uint8Array(wasm.memory.buffer, address, input.length).set(input)
     const result = wasm.embed()
     if (!result) throw Error('Could not encode these samples.')
-    return new Float32Array(wasm.memory.buffer, result, 128).slice()
+    return new Float32Array(wasm.memory.buffer, result, width).slice()
   }
 }
 
