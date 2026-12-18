@@ -4,7 +4,20 @@ NanoSig is a lightweight Rust library for **stylometry**, the statistical study 
 
 For example, how similar are the writing styles in two sets of forum posts? A single post might contain an unusual phrase or a string of exclamation marks. Across many posts, recurring patterns in punctuation, capitalization and word choice can reveal more about how someone writes.
 
-NanoSig uses a trained sub-1 MB model to summarize each collection as a 256-dimensional unit vector. It returns a single similarity score by comparing the two vectors using cosine similarity. Shared topics can also raise the score, so a close match alone cannot establish who wrote the text.
+The Rust library and browser extension use **NanoSig-841K** (formerly Sub1MB v3) to summarize each collection as a 256-dimensional unit vector. They compare vectors using cosine similarity. Shared topics can also raise the score, so a close match alone cannot establish who wrote the text.
+
+## Models and STEB results
+
+| Model | Parameters | Dimensions | Operational | Definitional |
+|---|---:|---:|---:|---:|
+| [NanoSig-841K](https://huggingface.co/scrubghetti/NanoSig-841K) | 841,024 | 256 | #9 · 0.4705 | #6 · 0.4693 |
+| [NanoSig-Ettin-150M](https://huggingface.co/scrubghetti/NanoSig-Ettin-150M) | 149,014,272 | 768 | #1 · 0.5146 | #3 · 0.5249 |
+
+These are **local [STEB](https://github.com/rrivera1849/STEB) rankings** for both models together with 42 archived peers, not official leaderboard positions. Scored separately against those same peers, 841K ranked #9/#5 and Ettin-150M ranked #1/#3. The Operational score depends on the models included.
+
+Each model completed 347 evaluations. The [joint results workbook](https://huggingface.co/scrubghetti/NanoSig-841K/resolve/main/nanosig-steb.xlsx) uses the 337 runs on datasets in the peer archive. The model repositories include all metrics, including ten additional AuthBench retrieval runs, and the Python reference encoders used for evaluation. STEB was used only for evaluation. The 841K reference uses Q8 weights with float32 scales; the browser build uses FP16 scales and native preprocessing.
+
+Use 841K for offline browser or Rust inference. Ettin-150M is a standalone Python model; see its model card for pooling and inference. Compare vectors only within the same model.
 
 ## Download v0.8.0
 

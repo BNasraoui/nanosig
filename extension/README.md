@@ -1,6 +1,6 @@
 # NanoSig for Chromium
 
-Build a local library of writing samples, compare collections and see how much the result depends on the posts you choose. This is an experimental stylometry tool. Similar topics, stock phrases and changes in writing over time can all affect the result. It cannot establish who wrote a post.
+Build a local library of writing samples, compare collections and see how much the result depends on the posts you choose. The extension runs [NanoSig-841K](https://huggingface.co/scrubghetti/NanoSig-841K) entirely on your device. Similar topics, stock phrases and changes in writing over time can all affect the result. It cannot establish who wrote a post.
 
 ## Install in Chrome or Brave
 
