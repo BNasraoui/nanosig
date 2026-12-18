@@ -2,6 +2,7 @@
 name = "nanosig"
 version = "0.8.0"
 edition = "2024"
+license = "Apache-2.0"
 publish = false
 description = "Local text collection embeddings and similarity scoring"
 

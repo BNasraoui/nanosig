@@ -19,6 +19,7 @@ def package(mode):
     if mode == "model" and wasm.stat().st_size >= 1_000_000:
         raise SystemExit("Encoder exceeds the sub-1 MB budget")
     with ZipFile(DIST / "nanosig-chrome.zip", "w", ZIP_DEFLATED) as output:
+        output.write("../LICENSE", "LICENSE")
         for path in FILES:
             output.write(path)
         for module in MODULES:

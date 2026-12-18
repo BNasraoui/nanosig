@@ -4,6 +4,7 @@
 !/Cargo.lock
 !/Cargo.toml
 !/README.md
+!/LICENSE
 !/examples/
 !/examples/benchmark.rs
 !/examples/compare.rs

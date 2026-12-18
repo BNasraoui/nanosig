@@ -15,6 +15,10 @@ The Rust library and browser extension use **NanoSig-841K** (formerly Sub1MB v3)
 
 Use 841K for offline browser or Rust inference. Ettin-150M is a standalone Python model; see its model card for pooling and inference. Compare vectors only within the same model.
 
+## License
+
+The Rust library, browser extension and NanoSig-841K weights are licensed under the [Apache License 2.0](LICENSE). NanoSig's fine-tuning of Ettin is also licensed under Apache 2.0. The original Ettin components retain their MIT license; see the [upstream notice](https://huggingface.co/scrubghetti/NanoSig-Ettin-150M/blob/main/MIT-Ettin.txt).
+
 ## Download v0.8.0
 
 - [Chrome and Brave extension](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/nanosig-chrome.zip) — unzip into a fresh folder, enable developer mode in the extensions manager and choose **Load unpacked**.
