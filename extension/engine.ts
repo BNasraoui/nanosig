@@ -1,4 +1,4 @@
-import { createEncoder } from './tiny.mjs'
+import { createEncoder } from './tiny.js'
 
 export const mode = 'NanoSig'
 export async function encoder() {

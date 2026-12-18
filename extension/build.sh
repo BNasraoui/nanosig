@@ -8,6 +8,11 @@ case "${1:-}" in
 esac
 cd "$(dirname "$0")"
 mkdir -p ../dist
+if [ ! -x ../node_modules/.bin/tsc ]; then
+    echo 'Run npm ci --ignore-scripts from the repository root first.' >&2
+    exit 1
+fi
+../node_modules/.bin/tsc -p .
 if [ "$mode" = model ]; then
     target=wasm32-unknown-unknown
     features=+simd128,+bulk-memory,+nontrapping-fptoint,+sign-ext

@@ -1,17 +1,20 @@
-export function detect(url) {
+import type { PagePost, ScanLimits, ScanResult } from './index.js'
+
+export function detect(url: URL) {
   if (!/^https:\/\/(www\.)?linkedin\.com$/.test(url.origin)) return
   const path = url.pathname.match(/^\/in\/([\w%-]+)\/recent-activity\/(?:all|shares|posts)\/?$/)
   if (path) return 'LinkedIn / ' + path[1]
 }
 
-export function collect(expectedURL, name) {
+export function collect(expectedURL: string, name: string, limits: ScanLimits): ScanResult {
   if (location.href !== expectedURL) throw Error('Page changed.')
-  const posts = []
+  const posts: PagePost[] = []
+  let length = 0
   const selector = '[data-urn^="urn:li:activity:"], [data-id^="urn:li:activity:"]'
-  for (const row of document.querySelectorAll(selector)) {
-    if (row.parentElement.closest(selector)) continue
-    const id = (row.dataset.urn || row.dataset.id).match(/^urn:li:activity:(\d+)$/)?.[1]
-    const actor = row.querySelector(
+  for (const row of document.querySelectorAll<HTMLElement>(selector)) {
+    if (row.parentElement?.closest(selector)) continue
+    const id = (row.dataset.urn || row.dataset.id)?.match(/^urn:li:activity:(\d+)$/)?.[1]
+    const actor = row.querySelector<HTMLAnchorElement>(
       '.update-components-actor a[href*="/in/"], a.update-components-actor__meta-link',
     )
     if (
@@ -34,10 +37,16 @@ export function collect(expectedURL, name) {
     )
       continue
     const copy = body.cloneNode(true)
-    for (const el of copy.querySelectorAll('button, [aria-hidden="true"], script, style')) el.remove()
+    if (!(copy instanceof HTMLElement)) continue
+    for (const el of copy.querySelectorAll('button, [aria-hidden="true"], script, style'))
+      el.remove()
     for (const el of copy.querySelectorAll('br')) el.replaceWith('\n')
     const text = copy.textContent.trim()
-    if (text) posts.push({ id, text })
+    if (!text) continue
+    if (text.length > limits.maxSample) return { limit: 'sample' }
+    length += text.length + id.length
+    if (posts.length >= limits.maxReview || length > limits.maxText) return { limit: 'page' }
+    posts.push({ id, text })
   }
   return {
     posts,

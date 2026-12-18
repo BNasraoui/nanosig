@@ -9,12 +9,12 @@ NanoSig uses a trained sub-1 MB model to summarize each collection as a 256-dime
 ## Download v0.8.0
 
 - [Chrome and Brave extension](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/nanosig-chrome.zip) — unzip into a fresh folder, enable developer mode in the extensions manager and choose **Load unpacked**.
-- [Standalone WebAssembly encoder](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/nanosig.wasm) — includes the weights. Pass the file bytes to `createEncoder` in [tiny.mjs](extension/tiny.mjs).
+- [Standalone WebAssembly encoder](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/nanosig.wasm) — includes the weights. Pass the file bytes to `createEncoder` in [tiny.ts](extension/tiny.ts).
 - [Packed v3 weights](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/model.bin) — load with `Model::from_bytes` in Rust.
 
 Upgrading from v0.7.0? Re-encode any saved vectors from the original texts. The new 256-dimensional embeddings are incompatible with the old 128-dimensional ones.
 
-[Build NanoSig for Chrome or Brave](extension/README.md) with `./extension/build.sh`. The build embeds [the v3 checkpoint](model.bin) in a single SIMD WebAssembly module under 1 MB. The extension runs offline.
+[Build NanoSig for Chrome or Brave](extension/README.md) with `npm ci --ignore-scripts` and `./extension/build.sh` after installing the Rust WASM target. The build embeds [the v3 checkpoint](model.bin) in a single SIMD WebAssembly module under 1 MB. The extension runs offline.
 
 ## Build and test
 
@@ -39,7 +39,7 @@ For a WebAssembly runtime with SIMD support, enable `simd128` (and universal bul
 RUSTFLAGS="-C target-feature=+simd128,+bulk-memory,+nontrapping-fptoint,+sign-ext" cargo build --offline --release --target wasm32-unknown-unknown
 ```
 
-Omit the SIMD flags for runtimes without SIMD. The extension includes a JavaScript interface in [tiny.mjs](extension/tiny.mjs).
+Omit the SIMD flags for runtimes without SIMD. The extension's [TypeScript interface](extension/tiny.ts) compiles to `dist/extension/tiny.js` with `npm run build`.
 
 ## Compare two collections
 

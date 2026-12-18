@@ -50,6 +50,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     manifest = root / "manifest.json"
     spec = json.loads(manifest.read_text())
     assert "host_permissions" not in spec
+    assert "'unsafe-inline'" not in spec["content_security_policy"]["extension_pages"]
     spec["host_permissions"] = ["https://x.com/*"]
     manifest.write_text(json.dumps(spec))
     ctx = pw.chromium.launch_persistent_context(
@@ -80,9 +81,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     }""")
     panel.goto(sw.url.replace("background.js", "panel.html"))
     panel.set_default_timeout(3500)
+    expect(panel.locator("textarea")).to_have_js_property("spellcheck", False)
+    panel.locator("textarea").fill("a" * 32769)
+    panel.get_by_role("button", name="Match", exact=True).click()
+    expect(panel.locator("body > [role=status]")).to_contain_text("32,768")
+    panel.locator("textarea").fill("")
     # An open panel from before corpus comparisons sends a single text field.
     results = panel.evaluate("""async () => {
-      const worker = new Worker('./score.mjs', {type:'module'})
+      const worker = new Worker('./score.js', {type:'module'})
       const send = data => new Promise((resolve, reject) => {
         worker.onmessage = event => resolve(event.data.error || event.data)
         worker.onerror = reject
@@ -92,13 +98,19 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
       const text = 'Look at those clouds! ☁️'
       const legacy = await send({library, text})
       const current = await send({library, query:[text]})
+      const pair = await send({kind:'pair', library, query:[text], site:null})
       const invalid = await send({library:[{name:'Broken', samples:[]}], query:[text]})
+      const oversized = await send({library, text:'a'.repeat(32769)})
+      const many = await send({library, query:Array(10000).fill('a')})
       worker.terminate()
-      return {legacy, current, invalid}
+      return {legacy, current, invalid, oversized, many, pair}
     }""")
     assert results["legacy"] == results["current"], results
     assert results["current"] == {"typicality": None}
+    assert results["pair"] == {"kind": "insufficient", "info": {"counts": [1, 1]}}
     assert "Broken" in results["invalid"]
+    assert "32,768" in results["oversized"]
+    assert "10,000" in results["many"]
 
     def click(name):
         panel.get_by_role("button", name=name, exact=True).click()
@@ -140,6 +152,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     expect(panel.locator("main [role=status]")).to_contain_text(
         "1 by other accounts, 1 truncated"
     )
+    site.set_content("<main>" + tweet("river", 8, "a" * 32769) + "</main>")
+    click("Scan page ↓")
+    expect(panel.locator("body > [role=status]")).to_contain_text("32,768")
+    expect(panel.locator("label")).to_have_count(0)
     site.set_content(html)
     click("Scan page ↓")
     expect(panel.locator("label")).to_have_count(2)
@@ -158,6 +174,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     expect(panel.locator(".row")).to_have_count(2)
     click("Compare")
     expect(panel.locator("h1")).to_have_text("Compare with")
+    expect(panel.locator("textarea")).to_have_js_property("spellcheck", False)
     site.locator('[data-testid="tweetText"]').filter(has_text=sample).first.evaluate(
         "node => window.getSelection().selectAllChildren(node)"
     )

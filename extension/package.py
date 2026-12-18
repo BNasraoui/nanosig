@@ -5,11 +5,13 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 DIST = Path("../dist")
-FILES = """manifest.json background.js panel.html panel.css panel.mjs
-collect.mjs context.mjs files.mjs library.mjs score.mjs tiny.mjs
-interpret.mjs adapters/index.mjs adapters/hn.mjs
-adapters/linkedin.mjs adapters/reddit.mjs adapters/x.mjs
+JS = DIST / "extension"
+FILES = """manifest.json panel.html panel.css
 icons/16.png icons/32.png icons/48.png icons/128.png""".split()
+MODULES = """background panel errors collect files library limits score tiny
+views/ui views/group views/results views/review
+scoring/context scoring/evaluate scoring/interpret scoring/scoring-client
+adapters/index adapters/hn adapters/linkedin adapters/reddit adapters/x""".split()
 
 
 def package(mode):
@@ -19,14 +21,16 @@ def package(mode):
     with ZipFile(DIST / "nanosig-chrome.zip", "w", ZIP_DEFLATED) as output:
         for path in FILES:
             output.write(path)
+        for module in MODULES:
+            output.write(JS / f"{module}.js", f"{module}.js")
         if mode == "trigrams":
-            output.write("trigram-engine.mjs", "engine.mjs")
-            output.write("trigrams.mjs")
+            output.write(JS / "trigram-engine.js", "engine.js")
+            output.write(JS / "trigrams.js", "trigrams.js")
         else:
-            output.write("engine.mjs")
+            output.write(JS / "engine.js", "engine.js")
             output.write(wasm, "tiny.wasm")
         # Reference percentiles depend on the checkpoint. Use regrouping for v3.
-        output.writestr("backgrounds.mjs", "export const backgrounds = {}\n")
+        output.writestr("backgrounds.js", "export const backgrounds = {sizes: [], tails: [], tables: {}}\n")
 
 
 if __name__ == "__main__":

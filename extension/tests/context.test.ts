@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { trigrams as matcher } from '../trigrams.mjs'
-import { libraryContext } from '../context.mjs'
-const samples = (name, n) => Array.from({ length: n }, (_, i) => name + ' ' + i)
-const corpus = (name, n = 14) => ({ name, samples: samples(name, n).map((text) => ({ text })) })
+import { trigrams as matcher } from '../trigrams.js'
+import { libraryContext } from '../scoring/context.js'
+const samples = (name: string, n: number) => Array.from({ length: n }, (_, i) => name + ' ' + i)
+const corpus = (name: string, n = 14) => ({
+  name,
+  samples: samples(name, n).map((text) => ({ text })),
+})
 
 test('stable draws and scores when storage order changes', () => {
   const a = corpus('what?!'),
@@ -23,9 +26,9 @@ test('no padded samples, fixed comparisons count once, all ties stay ties', () =
   const query = samples('abc', 10)
   const a = corpus('hello', 10),
     b = corpus('bye', 10)
-  const fake = (rows) => {
+  const fake = (rows: readonly string[]) => {
     assert.equal(rows.length, 10)
-    return [1]
+    return Float32Array.of(1)
   }
   const r = libraryContext(fake, query, [a, b])
   assert.equal(r.draws, 1)

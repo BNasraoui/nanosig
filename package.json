@@ -1,0 +1,15 @@
+{
+  "name": "nanosig-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p extension",
+    "check": "tsc -p extension --noEmit && tsc -p extension/tests --noEmit",
+    "test": "npm run build && tsc -p extension/tests && node --test dist/test/tests/*.test.js"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}

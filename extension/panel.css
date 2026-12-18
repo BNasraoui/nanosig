@@ -352,17 +352,21 @@ details {
   font-size: 13px;
   padding: 6px 0;
 }
-.track,
-.track span {
+.track {
+  appearance: none;
   display: block;
   height: 5px;
+  border: none;
+}
+.track::-webkit-progress-bar,
+.track::-webkit-progress-value {
   border-radius: 2px;
   background: var(--line);
 }
-.track span {
+.track::-webkit-progress-value {
   background: var(--mauve);
 }
-.standing strong + .track span {
+.standing strong + .track::-webkit-progress-value {
   background: var(--iris);
 }
 .pair-heading {

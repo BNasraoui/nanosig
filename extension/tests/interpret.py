@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     errors = []
     panel.on("pageerror", lambda err: errors.append(str(err)))
 
-    def compare(right):
+    def compare(right, repeated=False):
         saved = [corpus("Demo · Night", evening), corpus("Demo · Dawn", right)]
         panel.evaluate("(library)=>chrome.storage.local.set({library})", saved)
         panel.reload()
@@ -98,11 +98,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         panel.locator(".row").first.click()
         expect(panel.locator(".takeaway")).to_be_visible()
         if (
-            "tiny.wasm" in z.namelist()
-            and (folder / "backgrounds.mjs").stat().st_size > 500
+            not repeated and "tiny.wasm" in z.namelist()
+            and (folder / "backgrounds.js").stat().st_size > 500
         ):
             expect(panel.locator(".comparison-count strong")).to_have_text(
-                re.compile(r"^\d+(\.\d+)?%$")
+                re.compile(r"^(Under |[\d.]+–)[\d.]+%$")
             )
         else:
             expect(panel.locator(".comparison-count")).to_have_count(0)
@@ -119,7 +119,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
             f"The regional observatory released its quarterly forecast for sector {i}. See the full report for details."
             for i in range(20)
         ]
-        + [evening[0]]
+        + [evening[0]], repeated=True
     )
     expect(panel.locator(".takeaway")).to_contain_text("1 shared post")
     panel.screenshot(path="/tmp/nanosig-ordinary.png", full_page=True)

@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         Path(__file__).resolve().parents[2] / "dist/nanosig-chrome.zip"
     ) as z:
         assert not any(
-            Path(name).name in {"audit.mjs", "controls.mjs"}
+            Path(name).name in {"audit.js", "controls.js"}
             or name.startswith("tests/")
             for name in z.namelist()
         )
