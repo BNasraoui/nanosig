@@ -19,11 +19,13 @@ Use 841K for offline browser or Rust inference. Ettin-150M is a standalone Pytho
 
 The Rust library, browser extension and NanoSig-841K weights are licensed under the [Apache License 2.0](LICENSE). NanoSig's fine-tuning of Ettin is also licensed under Apache 2.0. The original Ettin components retain their MIT license; see the [upstream notice](https://huggingface.co/scrubghetti/NanoSig-Ettin-150M/blob/main/MIT-Ettin.txt).
 
-## Download v0.8.0
+## Download v0.9.0
 
-- [Chrome and Brave extension](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/nanosig-chrome.zip) — unzip into a fresh folder, enable developer mode in the extensions manager and choose **Load unpacked**.
-- [Standalone WebAssembly encoder](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/nanosig.wasm) — includes the weights. Pass the file bytes to `createEncoder` in [tiny.ts](extension/tiny.ts).
-- [Packed v3 weights](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/model.bin) — load with `Model::from_bytes` in Rust.
+- [Chrome and Brave extension](https://github.com/BNasraoui/nanosig/releases/download/v0.9.0/nanosig-chrome.zip) — see the [installation and update guide](extension/README.md#install-in-chrome-or-brave).
+- [Standalone WebAssembly encoder](https://github.com/BNasraoui/nanosig/releases/download/v0.9.0/nanosig.wasm) — includes the weights. Pass the file bytes to `createEncoder` in [tiny.ts](extension/tiny.ts).
+- [Packed NanoSig-841K weights](https://github.com/BNasraoui/nanosig/releases/download/v0.9.0/model.bin) — load with `Model::from_bytes` in Rust.
+
+The encoder and weights are unchanged from v0.8.0. Existing v0.8.0 vectors remain compatible.
 
 Upgrading from v0.7.0? Re-encode any saved vectors from the original texts. The new 256-dimensional embeddings are incompatible with the old 128-dimensional ones.
 

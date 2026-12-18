@@ -4,9 +4,11 @@ Build a local library of writing samples, compare collections and see how much t
 
 ## Install in Chrome or Brave
 
-1. [Download NanoSig v0.8.0](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/nanosig-chrome.zip) and unzip it into a fresh folder. The model is included.
+1. [Download NanoSig v0.9.0](https://github.com/BNasraoui/nanosig/releases/download/v0.9.0/nanosig-chrome.zip) and unzip it into a fresh folder. The model is included.
 2. Open `chrome://extensions` or `brave://extensions` in browser version 116 or later and enable **Developer mode**.
 3. Choose **Load unpacked** and select the folder containing `manifest.json`.
+
+**Updating an existing installation?** Export your collections as a backup first. Replace the contents of the existing unpacked folder at the same path, click **Reload** on NanoSig's extension card and reopen the panel. Loading a different folder can create a separate extension with an empty library.
 
 ## Build from source
 
