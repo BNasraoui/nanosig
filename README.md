@@ -6,7 +6,13 @@ For example, how similar are the writing styles in two sets of forum posts? A si
 
 NanoSig uses a trained sub-1 MB model to summarize each collection as a 256-dimensional unit vector. It returns a single similarity score by comparing the two vectors using cosine similarity. Shared topics can also raise the score, so a close match alone cannot establish who wrote the text.
 
-## Browser extension
+## Download v0.8.0
+
+- [Chrome and Brave extension](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/nanosig-chrome.zip) — unzip into a fresh folder, enable developer mode in the extensions manager and choose **Load unpacked**.
+- [Standalone WebAssembly encoder](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/nanosig.wasm) — includes the weights. Pass the file bytes to `createEncoder` in [tiny.mjs](extension/tiny.mjs).
+- [Packed v3 weights](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/model.bin) — load with `Model::from_bytes` in Rust.
+
+Upgrading from v0.7.0? Re-encode any saved vectors from the original texts. The new 256-dimensional embeddings are incompatible with the old 128-dimensional ones.
 
 [Build NanoSig for Chrome or Brave](extension/README.md) with `./extension/build.sh`. The build embeds [the v3 checkpoint](model.bin) in a single SIMD WebAssembly module under 1 MB. The extension runs offline.
 

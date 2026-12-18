@@ -2,7 +2,13 @@
 
 Build a local library of writing samples, compare collections and see how much the result depends on the posts you choose. This is an experimental stylometry tool. Similar topics, stock phrases and changes in writing over time can all affect the result. It cannot establish who wrote a post.
 
-## Try it locally
+## Install in Chrome or Brave
+
+1. [Download NanoSig v0.8.0](https://github.com/BNasraoui/nanosig/releases/download/v0.8.0/nanosig-chrome.zip) and unzip it into a fresh folder. The model is included.
+2. Open `chrome://extensions` or `brave://extensions` in browser version 116 or later and enable **Developer mode**.
+3. Choose **Load unpacked** and select the folder containing `manifest.json`.
+
+## Build from source
 
 Use stable Rust, Python 3 and a POSIX shell. From the repository root, install the WebAssembly target once, then build offline. The build embeds `model.bin` in the extension.
 
@@ -12,7 +18,9 @@ rustup target add wasm32-unknown-unknown
 python3 -m zipfile -e dist/nanosig-chrome.zip dist/unpacked
 ```
 
-In Chrome or Brave 116 or later, open the extensions manager, enable developer mode and load the unpacked directory. Use a fresh directory when switching builds. Reload the extension and reopen its panel after updates.
+Load `dist/unpacked` using steps 2 and 3 above. Reload the extension and reopen its panel after updates.
+
+## Try it locally
 
 1. Click the toolbar icon on an X profile, Reddit user comments page, LinkedIn activity page or Hacker News user threads page.
 2. Scan loaded posts or start scrolling where supported. Review the selection and save it. You can also paste text, import one sample per line, or import NanoSig JSON and supported Discord or Telegram exports.
