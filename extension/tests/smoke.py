@@ -43,7 +43,7 @@ html += (
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     root = Path(tmp) / "extension"
     with zipfile.ZipFile(
-        Path(__file__).resolve().parents[2] / "dist/nanosig-chrome.zip"
+        os.getenv("NANOSIG_ZIP", Path(__file__).resolve().parents[2] / "dist/nanosig-chrome.zip")
     ) as z:
         z.extractall(root)
     # Test-only origin grant substitutes for a physical activeTab toolbar click.

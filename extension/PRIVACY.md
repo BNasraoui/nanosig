@@ -8,6 +8,8 @@ The extension reads text you select, paste, import or ask it to collect from a s
 
 Saved collections include names, writing samples, internal IDs and available source identifiers. They stay in local extension storage until you remove them or uninstall the extension. The extension uses browser session storage to pass selected text and actions to the panel. It removes requests when the panel receives them. Unconsumed requests can remain until the browser session ends.
 
+The model build also keeps an index of saved collections in the extension’s local IndexedDB. It contains cleaned sample text, numerical writing vectors and a collection fingerprint. A background task updates it after edits and removes entries for deleted samples and collections. Text used only for comparison is not added to the index. The panel keeps its scoring worker in memory for up to a minute between comparisons.
+
 The extension does not transmit samples or results to the developer or third parties. Export creates a plain JSON file containing the collection name and text. Deleting a collection does not delete exported files. Anyone with access to your browser profile or exports may be able to read them.
 
 ## Permissions

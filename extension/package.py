@@ -1,25 +1,36 @@
 """Package the locally built encoder and reviewed extension files."""
 
+import json
 import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 DIST = Path("../dist")
 JS = DIST / "extension"
-FILES = """manifest.json panel.html panel.css
+FILES = """panel.html panel.css
 icons/16.png icons/32.png icons/48.png icons/128.png""".split()
 MODULES = """background panel errors collect files library limits score tiny
 views/ui views/group views/results views/review
 scoring/context scoring/evaluate scoring/interpret scoring/scoring-client
+scoring/post-index scoring/index-store
 adapters/index adapters/hn adapters/linkedin adapters/reddit adapters/x""".split()
 
 
 def package(mode):
-    wasm = DIST / "tiny.wasm"
-    if mode == "model" and wasm.stat().st_size >= 1_000_000:
+    blood = mode == "blood"
+    wasm = DIST / ("blood.wasm" if blood else "tiny.wasm")
+    if mode != "trigrams" and wasm.stat().st_size >= 1_000_000:
         raise SystemExit("Encoder exceeds the sub-1 MB budget")
-    with ZipFile(DIST / "nanosig-chrome.zip", "w", ZIP_DEFLATED) as output:
+    name = "nanosig-chrome-blood.zip" if blood else "nanosig-chrome.zip"
+    with ZipFile(DIST / name, "w", ZIP_DEFLATED) as output:
         output.write("../LICENSE", "LICENSE")
+        if blood:
+            manifest = json.loads(Path("manifest.json").read_text())
+            manifest["name"] = "NanoSig (Blood preview)"
+            output.writestr("manifest.json", json.dumps(manifest, indent=2) + "\n")
+            output.write("../blood/BLOOD-NOTICES.txt", "BLOOD-NOTICES.txt")
+        else:
+            output.write("manifest.json")
         for path in FILES:
             output.write(path)
         for module in MODULES:

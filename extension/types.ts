@@ -35,6 +35,7 @@ export type PanelRequest = { id: string; time: number } & (
 
 export interface ScoreInput {
   readonly query: readonly string[]
+  readonly sourceId?: string
   readonly library: readonly Corpus[]
 }
 

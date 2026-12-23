@@ -86,6 +86,7 @@ export function contextView(source: Corpus, target: Corpus, others: Corpus[], re
     }
     const request: ScoreRequest = {
       kind: 'context',
+      sourceId: source.id,
       query: source.samples.map((s) => s.text),
       library: [target, ...selected],
     }

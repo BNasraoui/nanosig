@@ -4,6 +4,17 @@ import { checkJob } from '../limits.js'
 
 // Each panel owns one comparison. Navigation and replacement cancel the old job.
 let current: { worker: Worker; deadline: number } | undefined
+let idle: { worker: Worker; expiry: number } | undefined
+
+function release(worker: Worker) {
+  worker.onmessage = null
+  worker.onerror = null
+  const expiry = window.setTimeout(() => {
+    worker.terminate()
+    idle = undefined
+  }, 60_000)
+  idle = { worker, expiry }
+}
 
 export function stopScoring() {
   if (!current) return
@@ -21,12 +32,20 @@ export function runScore(
   try {
     checkJob(request.query, request.library)
     const url = './score.js?v=' + chrome.runtime.getManifest().version
-    const job = new Worker(url, { type: 'module' })
+    const job = idle?.worker ?? new Worker(url, { type: 'module' })
+    clearTimeout(idle?.expiry)
+    idle = undefined
     function finish(data: ScoreResponse) {
       if (current?.worker !== job) return
-      stopScoring()
-      if (data.kind === 'error') fail(data.error)
-      else success(data)
+      if (data.kind === 'error') {
+        stopScoring()
+        fail(data.error)
+        return
+      }
+      clearTimeout(current.deadline)
+      current = undefined
+      release(job)
+      success(data)
     }
     const deadline = window.setTimeout(() => {
       finish({ kind: 'error', error: 'Comparison timed out. Try smaller collections.' })

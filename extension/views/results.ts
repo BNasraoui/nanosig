@@ -195,9 +195,9 @@ export function showScores(options: Comparison) {
     })
   }
   const request: ScoreRequest = !pair
-    ? { kind: 'ranking', library, query }
+    ? { kind: 'ranking', library, query, ...(from && { sourceId: from.id }) }
     : from
-      ? { kind: 'pair', library, query, site: platform(from, reference) }
+      ? { kind: 'pair', library, query, sourceId: from.id, site: platform(from, reference) }
       : { kind: 'typicality', library, query }
   runScore(request, show, (message) => {
     busy.textContent = message

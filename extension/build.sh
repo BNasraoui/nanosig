@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 case "${1:-}" in
+    --blood) mode=blood ;;
     --trigrams) mode=trigrams ;;
     *) mode=model
        NANOSIG_WEIGHTS=$(realpath "${1:-$(dirname "$0")/../model.bin}")
@@ -13,7 +14,9 @@ if [ ! -x ../node_modules/.bin/tsc ]; then
     exit 1
 fi
 ../node_modules/.bin/tsc -p .
-if [ "$mode" = model ]; then
+if [ "$mode" = blood ]; then
+    python3 ../blood/build.py
+elif [ "$mode" = model ]; then
     target=wasm32-unknown-unknown
     features=+simd128,+bulk-memory,+nontrapping-fptoint,+sign-ext
     export RUSTFLAGS="-C target-feature=$features --remap-path-prefix=$HOME=/build"

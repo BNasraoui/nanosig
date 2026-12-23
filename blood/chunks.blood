@@ -1,0 +1,129 @@
+namespace nano;
+
+// Six rows of zero halo on each side, with the bias-only rows inside it.
+@overflow(wrap)
+priv fn chunk(data: [u8], w: [f32], single: bool, mut state: [f32]) {
+    let count = (data.len() + 3) / 4
+    let indices = [0u64; 164]
+    for i in 0..data.len() { indices[i + 2] = data[i].to_u64() + 1 }
+    let first = [0.0f32; 4416]
+    for i in 0..std.num.min(80u64, 2 * count + 5) {
+        let dst = (i + 6) * 48
+        let taps = [0u64; 5]
+        for t in 0..5 { taps[t] = LUT + (t * 257 + indices[2 * i + t]) * 48 }
+        let j: u64 = 0
+        while j < 48 {
+            let acc = std.simd.f32x4.load_slice(w, CONV + j)
+            for t in 0..5 {
+                acc = acc + std.simd.f32x4.load_slice(w, taps[t] + j)
+            }
+            let relu = std.simd.f32x4.max(acc, std.simd.f32x4.splat(0.0))
+            std.simd.f32x4.store_slice(relu, mut first, dst + j)
+            j += 4
+        }
+    }
+    let stats = [0.0f32; 192]
+    let taps = [0.0f32; 240]
+    let y = [0.0f32; 32]
+    // Finish all positions of one branch while its weights are hot.
+    for branch in 0..2 {
+        let dilation = 1 + 2 * branch
+        for i in 0..count {
+            for t in 0..5 {
+                let p = (6 + 2 * i + t * dilation - 2 * dilation) * 48
+                for j in 0..48 { taps[t * 48 + j] = first[p + j] }
+            }
+            linear(w, if branch == 0 { LOCAL } else { WIDE }, taps, mut y)
+            let j: u64 = 0
+            while j < 32 {
+                let v = std.simd.f32x4.max(std.simd.f32x4.load_slice(y, j), std.simd.f32x4.splat(0.0))
+                let k = j + branch * 32
+                let sum = std.simd.f32x4.load_slice(stats, k) + v
+                let sq = std.simd.f32x4.load_slice(stats, k + 64) + v * v
+                let peak = std.simd.f32x4.max(std.simd.f32x4.load_slice(stats, k + 128), v)
+                std.simd.f32x4.store_slice(sum, mut stats, k)
+                std.simd.f32x4.store_slice(sq, mut stats, k + 64)
+                std.simd.f32x4.store_slice(peak, mut stats, k + 128)
+                j += 4
+            }
+        }
+    }
+    let n = count.to_f32()
+    for j in 0..64 {
+        let mean = stats[j] / n
+        stats[j] = mean
+        stats[64 + j] = (stats[64 + j] / n - mean * mean).max(1e-6).sqrt()
+    }
+    let residual = [0.0f32; 128]
+    linear(w, PROJ, stats, mut residual)
+    layer_norm(w, PROJ_NORM, mut residual, false)
+    for j in 0..128 { state[j] = residual[j] }
+    // With only one key, softmax is exactly one for each head.
+    if single {
+        linear(w, QKV + 256 * 129, residual, mut state[384..512])
+    } else {
+        linear(w, QKV, residual, mut state[128..512])
+    }
+}
+
+// Each SIMD lane computes one head, preserving the original summation order.
+priv fn attend(states: [f32], query: u64, n: u64, mut ctx: [f32]) {
+    let scores = [0.0f32; 64]
+    let best = std.simd.f32x4.splat(std.f32.NEG_INFINITY)
+    let q = states[query * 512 + 128..query * 512 + 256]
+    for i in 0..n {
+        let k = states[i * 512 + 256..i * 512 + 384]
+        let dot = std.simd.f32x4.splat(0.0)
+        for j in 0..32 {
+            dot = dot + std.simd.f32x4.load_slice(q, j * 4) * std.simd.f32x4.load_slice(k, j * 4)
+        }
+        let score = dot / std.simd.f32x4.splat(32.0f32.sqrt())
+        std.simd.f32x4.store_slice(score, mut scores, i * 4)
+        best = std.simd.f32x4.max(best, score)
+    }
+    let maxima = std.simd.f32x4.to_array(best)
+    for head in 0..4 {
+        let h = head * 32
+        let total: f32 = 0.0
+        for i in 0..n {
+            let weight = (scores[i * 4 + head] - maxima[head]).exp()
+            total += weight
+            for j in 0..32 { ctx[h + j] += weight * states[i * 512 + 384 + h + j] }
+        }
+        for j in 0..32 { ctx[h + j] /= total }
+    }
+}
+
+@inline(never)
+priv fn chunks(data: [u8], w: [f32], mut out: [f32], mut states: [f32]) {
+    assert states.len() == 8192
+    let n = std.num.min(16u64, (data.len() + 159) / 160)
+    for i in 0..n {
+        let start = if data.len() > 2560 { (data.len() - 160) * i / 15 } else { i * 160 }
+        let end = std.num.min(data.len(), start + 160)
+        chunk(data[start..end], w, n == 1, mut states[i * 512..i * 512 + 512])
+    }
+    let sq = [0.0f32; 128]
+    let peak = [std.f32.NEG_INFINITY; 128]
+    for i in 0..n {
+        let ctx = [0.0f32; 128]
+        if n == 1 {
+            for j in 0..128 { ctx[j] = states[384 + j] }
+        } else {
+            attend(states, i, n, mut ctx)
+        }
+        let projected = [0.0f32; 128]
+        linear(w, ATTN, ctx, mut projected)
+        for j in 0..128 {
+            let v = projected[j] + states[i * 512 + j]
+            out[j] += v
+            sq[j] += v * v
+            peak[j] = peak[j].max(v)
+        }
+    }
+    for j in 0..128 {
+        let mean = out[j] / n.to_f32()
+        let sd = ((sq[j] / n.to_f32() - mean * mean).max(0.0) + 1e-6).sqrt()
+        out[j] = 0.65 * (mean + sd) + 0.35 * peak[j]
+    }
+}

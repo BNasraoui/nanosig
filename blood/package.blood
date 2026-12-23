@@ -1,0 +1,6 @@
+Package {
+    name: "nanosig"
+    src: "."
+    entry: "nano.encode"
+    ffi: Ffi { symbols: ["nano_*"] }
+}

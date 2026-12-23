@@ -1,5 +1,17 @@
 import { checkSample } from './limits.js'
 import type { PanelAction, PanelRequest } from './types.js'
+import { refreshIndexes } from './scoring/index-store.js'
+
+function reindex() {
+  return refreshIndexes().catch(() => {
+    console.warn('Local index unavailable. Comparisons will use the saved samples.')
+  })
+}
+
+chrome.storage.local.onChanged.addListener((changes) => {
+  if (changes.library) void reindex()
+})
+chrome.runtime.onStartup.addListener(reindex)
 import { messageOf } from './errors.js'
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -11,6 +23,7 @@ chrome.runtime.onInstalled.addListener(async () => {
     add: 'Add to corpus…',
   }))
     chrome.contextMenus.create({ id, title, contexts: ['selection'] })
+  await reindex()
 })
 
 function openPanel(tab: chrome.tabs.Tab, action: PanelAction, text = '') {

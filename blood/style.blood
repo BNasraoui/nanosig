@@ -1,0 +1,218 @@
+namespace nano;
+
+priv fn upper(c: u8) -> bool { c >= 65 && c <= 90 }
+priv fn lower(c: u8) -> u8 { if upper(c) { c + 32 } else { c } }
+priv fn word_char(c: u8) -> bool { upper(c) || (c >= 97 && c <= 122) || c == 39 }
+
+// Check Rust str::trim whitespace after UTF-8 validation. The feature counts
+// below intentionally use the narrower ASCII whitespace definition instead.
+priv fn blank(data: [u8]) -> bool {
+    let i: u64 = 0
+    while i < data.len() {
+        let c = data[i]
+        if c == 32 || (c >= 9 && c <= 13) { i += 1; continue }
+        if c == 194 && (data[i + 1] == 133 || data[i + 1] == 160) { i += 2; continue }
+        if c >= 224 {
+            let v = std.bytes.load_u24_be(data, i)
+            if v == 0xe19a80 || (v >= 0xe28080 && v <= 0xe2808a) || v == 0xe280a8 ||
+                v == 0xe280a9 || v == 0xe280af || v == 0xe2819f || v == 0xe38080 {
+                i += 3
+                continue
+            }
+        }
+        return false
+    }
+    true
+}
+
+priv fn category(lex: [u8], h: u64, word: [u8]) -> u16 {
+    let slot = h & 511
+    while true {
+        let p = std.bytes.load_u16_le(lex, slot * 2).to_u64()
+        if p == 0 { return 0 }
+        if lex[p + 2] == word.len() && std.bytes.eq(lex[p + 3..p + 3 + word.len()], word) {
+            return std.bytes.load_u16_le(lex, p)
+        }
+        slot = (slot + 1) & 511
+    }
+    0
+}
+
+// Slots correspond to the trained feature order in src/stylo.rs.
+priv fn classify(word: [u8], flags: u16, mut f: [f32]) {
+    if word.len() > 3 {
+        if word.ends_with(b"ed") { f[44] += 1.0 }
+        if word.ends_with(b"ly") { f[45] += 1.0 }
+        if word.ends_with(b"s") && !word.ends_with(b"ss") { f[49] += 1.0 }
+    }
+    if word.len() > 4 {
+        if word.ends_with(b"ing") { f[43] += 1.0 }
+        if word.ends_with(b"tion") || word.ends_with(b"sion") { f[46] += 1.0 }
+        if word.ends_with(b"ment") || word.ends_with(b"ness") || word.ends_with(b"ity") { f[47] += 1.0 }
+        if word.ends_with(b"ous") || word.ends_with(b"ive") || word.ends_with(b"ful") ||
+            word.ends_with(b"less") || word.ends_with(b"able") || word.ends_with(b"ible") ||
+            word.ends_with(b"al") { f[48] += 1.0 }
+    }
+    if flags == 0 { return }
+    if (flags & 0x83ff) != 0 { f[7] += 1.0 }
+    for i in 0..14 { f[50 + i] += ((flags >> i.to_u16()) & 1).to_f32() }
+    if (flags & 0x4000) != 0 { f[63] += 2.0 }
+}
+
+@overflow(wrap)
+priv fn words(data: [u8], lex: [u8], mut f: [f32], mut keys: [u64]) {
+    assert keys.len() == 4096
+    let counts = [0u8; 4096]
+    let buf = [0u8; 64]
+    let i: u64 = 0
+    while i < data.len() {
+        if !word_char(data[i]) { i += 1; continue }
+        let start = i
+        let h: u64 = 0xcbf29ce484222325
+        let apostrophe = false
+        let alpha = false
+        let lowercase = false
+        let tail_alpha = false
+        let tail_upper = false
+        let vowel = false
+        let syllables: u64 = 0
+        while i < data.len() && word_char(data[i]) {
+            let c = data[i]
+            if c == 39 { apostrophe = true } else {
+                alpha = true
+                if !upper(c) { lowercase = true }
+                if i > start {
+                    tail_alpha = true
+                    if upper(c) { tail_upper = true }
+                }
+            }
+            let b = lower(c)
+            if i - start < 64 { buf[i - start] = b }
+            h = (h ^ b.to_u64()) * 0x100000001b3
+            let v = b == 97 || b == 101 || b == 105 || b == 111 || b == 117 || b == 121
+            if v && !vowel { syllables += 1 }
+            vowel = v
+            i += 1
+        }
+        let n = i - start
+        f[2] += 1.0
+        f[8] += n.to_f32()
+        f[9] += n.to_f32() * n.to_f32()
+        if n <= 3 { f[19] += 1.0 }
+        if n >= 7 { f[20] += 1.0 }
+        if n >= 10 { f[21] += 1.0 }
+        if n >= 2 && alpha && !lowercase { f[29] += 1.0 }
+        if upper(data[start]) && tail_alpha && !tail_upper { f[30] += 1.0 }
+        if apostrophe { f[31] += 1.0 }
+        if syllables > 1 && lower(data[i - 1]) == 101 { syllables -= 1 }
+        f[5] += std.num.max(1u64, syllables).to_f32()
+        if syllables >= 2 { f[11] += 1.0 }
+        if syllables >= 3 { f[12] += 1.0 }
+        if n <= 64 { classify(buf[..n], category(lex, h, buf[..n]), mut f) }
+        if h == 0 { h = 1 }
+        let slot = h & 4095
+        for _ in 0..4096 {
+            if counts[slot] == 0 {
+                keys[slot] = h
+                f[3] += 1.0
+            }
+            if keys[slot] == h {
+                // Update singleton/doubleton totals without scanning all slots.
+                match counts[slot] {
+                    0 => { f[17] += 1.0; counts[slot] = 1 }
+                    1 => { f[17] -= 1.0; f[18] += 1.0; counts[slot] = 2 }
+                    2 => { f[18] -= 1.0; counts[slot] = 3 }
+                    _ => {}
+                }
+                break
+            }
+            slot = (slot + 1) & 4095
+        }
+    }
+}
+
+priv fn characters(data: [u8], mut f: [f32]) {
+    let sentence: f32 = 0.0
+    let nonempty = false
+    let inside = false
+    let dots: u64 = 0
+    let i: u64 = 0
+    while i <= data.len() {
+        let c = if i < data.len() { data[i] } else { 0u8 }
+        let space = c == 32 || c == 9 || c == 10 || c == 12 || c == 13
+        if c == 0 || c == 46 || c == 33 || c == 63 {
+            if nonempty {
+                f[4] += 1.0
+                f[13] += sentence
+                f[14] += sentence * sentence
+            }
+            nonempty = false
+            sentence = 0.0
+        } else if !space { nonempty = true }
+        if c == 0 { break }
+        if word_char(c) && !inside { sentence += 1.0 }
+        inside = word_char(c)
+        f[1] += 1.0
+        if c != 46 { dots = 0 }
+        if c >= 128 {
+            f[27] += 1.0
+            if c == 226 && data[i + 1] == 128 {
+                let tail = data[i + 2]
+                if tail == 156 || tail == 157 { f[38] += 1.0 }
+                if tail == 147 || tail == 148 { f[41] += 1.0 }
+                if tail == 166 { f[28] += 1.0; f[42] += 1.0 }
+            }
+            i += if c >= 240 { 4 } else if c >= 224 { 3 } else { 2 }
+            continue
+        }
+        if upper(c) { f[22] += 1.0 }
+        else if c >= 97 && c <= 122 { f[23] += 1.0 }
+        else if c >= 48 && c <= 57 { f[24] += 1.0 }
+        else if space {
+            f[25] += 1.0
+            if c == 10 { f[26] += 1.0 }
+        } else {
+            let slot: u64 = match c {
+                44 => 32, 46 => 33, 33 => 34, 63 => 35, 59 => 36, 58 => 37,
+                34 => 38, 39 => 39, 40 | 41 => 40, 45 => 41,
+                91 | 93 | 123 | 125 | 47 => 28, _ => 0,
+            }
+            if slot != 0 { f[28] += 1.0 }
+            if slot >= 32 { f[slot] += 1.0 }
+            if c == 46 {
+                dots += 1
+                if dots == 3 { f[42] += 1.0; dots = 0 }
+            }
+        }
+        i += 1
+    }
+}
+
+@inline(never)
+priv fn style(data: [u8], m: [u8], lex: [u8], mut f: [f32], mut keys: [u64]) -> bool {
+    if blank(data) { return false }
+    words(data, lex, mut f, mut keys)
+    characters(data, mut f)
+    f[0] = data.len().to_f32()
+    f[2] = f[2].max(1.0)
+    f[4] = f[4].max(1.0)
+    f[6] = f[28]
+    f[8] /= f[2]
+    f[9] = (f[9] / f[2] - f[8] * f[8]).max(0.0).sqrt()
+    f[10] = f[5] / f[2]
+    f[11] /= f[2]
+    f[12] /= f[2]
+    let avg = f[13] / f[4]
+    f[13] = avg.log1p()
+    f[14] = (f[14] / f[4] - avg * avg).max(0.0).sqrt().log1p()
+    f[15] = f[3] / f[2]
+    f[16] = f[3] / f[2].sqrt()
+    for j in 17..64 { f[j] /= if j >= 22 && j <= 28 { f[1] } else { f[2] } }
+    for j in 0..8 { f[j] = f[j].log1p() }
+    for j in 0..64 {
+        let mean = std.f32.from_bits(std.bytes.load_u32_le(m, 4 * j))
+        let sd = std.f32.from_bits(std.bytes.load_u32_le(m, 256 + 4 * j))
+        f[j] = if sd.abs() < 1e-12 { 0.0 } else { ((f[j] - mean) / sd).clamp(-5.0, 5.0) }
+    }
+    true
+}

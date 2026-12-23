@@ -68,7 +68,7 @@ def corpus(name, rows):
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     folder = Path(tmp) / "extension"
     with zipfile.ZipFile(
-        Path(__file__).resolve().parents[2] / "dist/nanosig-chrome.zip"
+        os.getenv("NANOSIG_ZIP", Path(__file__).resolve().parents[2] / "dist/nanosig-chrome.zip")
     ) as z:
         z.extractall(folder)
     ctx = pw.chromium.launch_persistent_context(

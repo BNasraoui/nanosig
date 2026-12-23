@@ -1,0 +1,103 @@
+namespace nano;
+
+priv fn table() -> [u32; 256] {
+    let crc = [0u32; 256]
+    for i in 0..256 {
+        let c = i.to_u32()
+        for _ in 0..8 {
+            c = if (c & 1) != 0 { (c >> 1) ^ 0xedb88320 } else { c >> 1 }
+        }
+        crc[i] = c
+    }
+    crc
+}
+
+priv const CRC: [u32; 256] = table();
+
+@inline
+priv fn step(h: u32, b: u8) -> u32 {
+    CRC[((h ^ b.to_u32()) & 255).to_u64()] ^ (h >> 8)
+}
+
+// Track first visits separately: signed features can cancel to zero.
+priv struct Bag {
+    seen: [u64; 128],
+    count: u64,
+}
+
+@inline
+priv fn add(mut buf: Bag, mut acc: [f32], mut order: [u16], crc: u32, magnitude: f32) {
+    let h = ~crc
+    let bucket = (h & 8191).to_u64()
+    let bit = 1u64 << (bucket & 63)
+    if (buf.seen[bucket >> 6] & bit) == 0 {
+        buf.seen[bucket >> 6] |= bit
+        order[buf.count] = bucket.to_u16()
+        acc[bucket] = 0.0
+        buf.count += 1
+    }
+    acc[bucket] += if h < 0x80000000 { magnitude } else { -magnitude }
+}
+
+priv fn token(c: u8) -> bool {
+    word_char(c) || (c >= 48 && c <= 57)
+}
+
+@inline(never)
+priv fn bag(data: [u8], m: [u8], w: [f32], mut out: [f32], mut acc: [f32], mut order: [u16]) {
+    assert acc.len() == 8192 && order.len() == 8192
+    let buf = Bag { seen: [0; 128], count: 0 }
+    let pos: u64 = 0
+    let prev: u32 = 0
+    let have_prev = false
+    while pos < data.len() {
+        if !token(data[pos]) { pos += 1; continue }
+        let start = pos
+        let uni: u32 = 0xffffffff
+        let pair = step(prev, 32)
+        while pos < data.len() && token(data[pos]) {
+            if pos - start < 64 {
+                let c = lower(data[pos])
+                uni = step(uni, c)
+                pair = step(pair, c)
+            }
+            pos += 1
+        }
+        add(mut buf, mut acc, mut order, uni, 1.0)
+        if have_prev { add(mut buf, mut acc, mut order, pair, 0.7) }
+        prev = uni
+        have_prev = true
+    }
+    let bytes = [0u8; 2048]
+    let n = std.num.min(data.len(), 2048u64)
+    for i in 0..n {
+        bytes[i] = if i < 1024 { data[i] } else { data[data.len() - n + i] }
+    }
+    for size in 3..5 {
+        let i: u64 = 0
+        while i + size <= n {
+            let h = step(step(step(0xffffffff, bytes[i]), bytes[i + 1]), bytes[i + 2])
+            if size == 4 { h = step(h, bytes[i + 3]) }
+            add(mut buf, mut acc, mut order, h, 0.5)
+            i += 1
+        }
+    }
+    let sq: f32 = 0.0
+    for i in 0..buf.count {
+        let b = order[i].to_u64()
+        let v = acc[b]
+        // A singleton byte n-gram contributes exactly +/-0.5.
+        let mag = if v.abs() == 0.5 { 0.4054651f32 } else { v.abs().log1p() }
+        let lv = mag.copysign(v)
+        acc[b] = lv
+        sq += lv * lv
+    }
+    if sq.sqrt() <= 1e-8 { return }
+    let inv: f32 = 1.0 / sq.sqrt()
+    for i in 0..buf.count {
+        let b = order[i].to_u64()
+        let factor = acc[b] * inv * w[b]
+        let row = 16896 + b * 64
+        for j in 0..64 { out[j] += factor * m[row + j].to_i8().to_f32() }
+    }
+}

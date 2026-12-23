@@ -38,7 +38,7 @@ sites = {
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     folder = Path(tmp) / "extension"
     with zipfile.ZipFile(
-        Path(__file__).resolve().parents[2] / "dist/nanosig-chrome.zip"
+        os.getenv("NANOSIG_ZIP", Path(__file__).resolve().parents[2] / "dist/nanosig-chrome.zip")
     ) as z:
         assert not any(
             Path(name).name in {"audit.js", "controls.js"}
@@ -123,6 +123,40 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
             }
         )
         click("Save 23 samples")
+    model = (folder / "tiny.wasm").exists()
+
+    def check_index(expected, removed=None):
+        panel.evaluate("""async ([expected,removed]) => {
+          const {readIndexes} = await import('./scoring/index-store.js')
+          const {encoder} = await import('./engine.js')
+          const {version} = await encoder()
+          const {library} = await chrome.storage.local.get('library')
+          const ids = library.map(c => c.id)
+          const keys = removed ? [...ids, removed] : ids
+          const deadline = performance.now() + 4000
+          do {
+            const saved = await readIndexes(keys, version, true)
+            if (saved.size === ids.length && ids.every((id,i) =>
+                saved.get(id)?.posts.length === expected[i])) {
+              if (expected[0] === 22 && saved.get(ids[0]).texts.includes('why??? what?! 0'))
+                throw Error('Removed text was indexed')
+              if ((await readIndexes(ids, 'wrong-model', true)).size)
+                throw Error('Reused embeddings from a different model')
+              return
+            }
+            await new Promise(resolve => setTimeout(resolve, 50))
+          } while (performance.now() < deadline)
+          throw Error('Index out of sync')
+        }""", [expected, removed])
+
+    if model:
+        # The panel can close immediately after saving. The background worker
+        # owns indexing and must make both corpora available to a new panel.
+        expect(panel.locator(".row")).to_have_count(2)
+        panel.reload()
+        check_index([23, 23])
+    workers = []
+    panel.on("worker", workers.append)
     panel.locator(".row").first.click()
     with panel.expect_download() as result:
         click("Export JSON")
@@ -137,6 +171,18 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     click("Compare")
     panel.locator(".row").first.click()
     expect(panel.locator(".evidence")).to_contain_text("of 23")
+    assert len(workers) == 1, "Successful comparisons should reuse the idle scoring worker"
+    # Replace an in-flight comparison. Its reply must not reach the new job.
+    assert panel.evaluate("""async () => {
+      const {runScore} = await import('./scoring/scoring-client.js')
+      const {library} = await chrome.storage.local.get('library')
+      return new Promise((resolve, reject) => {
+        runScore({kind:'ranking', query:['first'], library}, () => reject('stale reply'), reject)
+        runScore({kind:'typicality', query:['second'], library:[library[0]]},
+          result => resolve(result.kind), reject)
+      })
+    }""") == "typicality"
+    assert len(workers) == 2
     click("NanoSig home")
     for name, prefix in [
         ("Garden", "The blue pot by the gate "),
@@ -174,6 +220,16 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     for title in ("Check a match", "Test library"):
         expect(panel.get_by_role("button", name=title, exact=True)).to_have_count(0)
     panel.screenshot(path="/tmp/nanosig-library.png", full_page=True)
+    if model:
+        panel.on("dialog", lambda dialog: dialog.accept())
+        panel.locator(".row").first.click()
+        panel.get_by_role("button", name="Remove", exact=True).first.click()
+        expect(panel.locator("article")).to_have_count(22)
+        check_index([22, 23, 12, 12, 12])
+        removed = panel.evaluate("async () => (await chrome.storage.local.get('library')).library[0].id")
+        click("Delete corpus")
+        expect(panel.locator(".row")).to_have_count(4)
+        check_index([23, 12, 12, 12], removed)
     assert not errors, errors
     ctx.close()
     print(

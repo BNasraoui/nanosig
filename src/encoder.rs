@@ -21,7 +21,12 @@ fn gelu(x: f32) -> f32 {
 }
 
 impl Model {
-    pub(crate) fn encode_post(&self, text: &str) -> Result<Vector, &'static str> {
+    /// Return the unit vector added by [`crate::Collection::push`], before
+    /// collection-level averaging and normalization.
+    ///
+    /// # Errors
+    /// Rejects blank text, embedded NULs and degenerate embeddings.
+    pub fn encode_post(&self, text: &str) -> Result<Vector, &'static str> {
         if text.trim().is_empty() || text.contains('\0') {
             return Err("blank post or embedded NUL");
         }

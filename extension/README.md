@@ -4,11 +4,13 @@ Build a local library of writing samples, compare collections and see how much t
 
 ## Install in Chrome or Brave
 
-1. [Download NanoSig v0.9.0](https://github.com/BNasraoui/nanosig/releases/download/v0.9.0/nanosig-chrome.zip) and unzip it into a fresh folder. The model is included.
+1. [Download NanoSig v0.10.0](https://github.com/BNasraoui/nanosig/releases/download/v0.10.0/nanosig-chrome.zip) and unzip it into a fresh folder. The model is included.
 2. Open `chrome://extensions` or `brave://extensions` in browser version 116 or later and enable **Developer mode**.
 3. Choose **Load unpacked** and select the folder containing `manifest.json`.
 
 **Updating an existing installation?** Export your collections as a backup first. Replace the contents of the existing unpacked folder at the same path, click **Reload** on NanoSig's extension card and reopen the panel. Loading a different folder can create a separate extension with an empty library.
+
+**Trying the [Blood preview](https://github.com/BNasraoui/nanosig/releases/download/v0.10.0/nanosig-chrome-blood.zip)?** Unzip it into a separate folder and follow the same installation steps to keep a separate library. Use Export JSON and Import file to copy selected collections. Chrome labels the preview “NanoSig (Blood preview)”.
 
 ## Build from source
 
@@ -32,6 +34,14 @@ Load `dist/unpacked` using steps 2 and 3 above. Reload the extension and reopen 
 1. Click the toolbar icon on an X profile, Reddit user comments page, LinkedIn activity page or Hacker News user threads page.
 2. Scan loaded posts or start scrolling where supported. Review the selection and save it. You can also paste text, import one sample per line, or import NanoSig JSON and supported Discord or Telegram exports.
 3. Highlight text and use the context menu to add it, compare it with one collection or rank your library. For a more useful comparison, save two collections and choose one as the source in Compare.
+
+## Local indexing
+
+The model build indexes saved collections automatically in the background. On install, browser startup and library changes it checks the saved samples against the local index. Adding a sample only requires neural inference for new, distinct cleaned text in that collection. A change to the Wasm encoder or its embedded weights invalidates the index.
+
+Library ranking reuses collection fingerprints. Individual comparisons, random regroupings and group stability checks reuse the underlying post vectors (1 KiB each). The worker still checks the input and performs the statistical comparisons. To reproduce the original scores exactly after edits, it combines vectors in sorted order using the same balanced batches as the model. If indexing is incomplete or unavailable, comparisons compute missing vectors on demand.
+
+Only saved samples enter the index. Exports contain the original text, not the index. After a successful comparison the panel keeps the worker warm for up to one minute. Navigating away from a running comparison still cancels it.
 
 ## Input limits
 
@@ -62,6 +72,8 @@ The optional trigram build counts overlapping three-character sequences in up to
 
 ## Other builds
 
+With the [Blood toolchain](../blood/README.md#reproduce) on PATH, run `./extension/build.sh --blood` to build `dist/nanosig-chrome-blood.zip`. Both versions expose `embed_post` to return the normalized post before the second, collection-level normalization. The preview uses the same model, input limits and scoring code.
+
 Use `./extension/build.sh --trigrams` for an offline build without weights or reference tables.
 
 To embed another compatible v3 checkpoint, run `./extension/build.sh /path/to/model.bin`. This replaces the output ZIP.
@@ -71,11 +83,14 @@ To embed another compatible v3 checkpoint, run `./extension/build.sh /path/to/mo
 Run `npm test` to compile and test the browser modules. For browser checks, build a ZIP first and install Python Playwright with Chromium. Set `CHROME` to a Chromium executable if needed.
 
 ```sh
+node --test extension/tests/index.mjs  # compare indexed results with the built model
 python3 extension/tests/interpret.py
 python3 extension/tests/portability.py
 python3 extension/tests/smoke.py
 ```
 
 Tests run against fictional samples in temporary profiles. Fixture tests grant access to intercepted pages in a temporary manifest to emulate clicking the toolbar icon. Website markup can change. Review collected text before saving.
+
+For the preview, set `NANOSIG_WASM=dist/blood.wasm` for the Node test and `NANOSIG_ZIP=dist/nanosig-chrome-blood.zip` for the Python tests.
 
 [Privacy and permissions](PRIVACY.md)

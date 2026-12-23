@@ -1,0 +1,156 @@
+namespace nano;
+
+// Float offsets in the decoded workspace. Dense layers are tiled into
+// 32-output blocks (bias then input rows); layer norms are gain then bias.
+priv const CHARS: u64 = 8192;
+priv const CONV: u64 = CHARS + 257 * 16;
+priv const LOCAL: u64 = CONV + 81 * 48;
+priv const WIDE: u64 = LOCAL + 241 * 32;
+priv const PROJ: u64 = WIDE + 241 * 32;
+priv const PROJ_NORM: u64 = PROJ + 193 * 128;
+priv const QKV: u64 = PROJ_NORM + 256;
+priv const ATTN: u64 = QKV + 129 * 384;
+priv const STYLE: u64 = ATTN + 129 * 128;
+priv const STYLE_NORM: u64 = STYLE + 65 * 64;
+priv const FUSE: u64 = STYLE_NORM + 128;
+priv const FUSE_NORM: u64 = FUSE + 257 * 384;
+priv const OUTPUT: u64 = FUSE_NORM + 768;
+priv const LUT: u64 = OUTPUT + 385 * 256;
+
+// Finite binary16 parameters from the pinned model, including subnormals.
+priv fn half(m: [u8], p: u64) -> f32 {
+    let bits = std.bytes.load_u16_le(m, p).to_u32()
+    let mag = bits & 32767
+    let value = if mag < 1024 { mag.to_f32() * 5.960464477539063e-8 }
+        else { std.f32.from_bits((mag << 13) + 0x38000000) }
+    if bits >= 32768 { -value } else { value }
+}
+
+priv fn decode(m: [u8], p: u64, mut w: [f32], base: u64, rows: u64, n: u64) -> u64 {
+    let start = p + n * 2
+    let end = start + rows * n
+    for j in 0..n {
+        let scale = half(m, p + j * 2)
+        if rows == 0 {
+            w[base + j] = scale
+            w[base + n + j] = half(m, end + j * 2)
+        } else {
+            // Conv1 only feeds the lookup table builder and has width 48.
+            let tile = if n == 48 { n } else { 32u64 }
+            // Pack Q and K by channel across heads once at load time.
+            // Keep the values contiguous within each head for pooling.
+            let col = if base == QKV && j < 256 {
+                (j / 128) * 128 + (j % 32) * 4 + (j % 128) / 32
+            } else { j }
+            let dst = base + (col / tile) * tile * (rows + 1) + col % tile
+            w[dst] = half(m, end + j * 2)
+            for i in 0..rows {
+                let k = i * n + j
+                w[dst + (1 + i) * tile] = scale * m[start + k].to_i8().to_f32()
+            }
+        }
+    }
+    end + 2 * n
+}
+
+priv fn init(m: [u8], mut w: [f32]) {
+    for i in 0..8192 { w[i] = half(m, 512 + i * 2) }
+    let chars: u64 = 512 + 8192 * 66
+    for i in 0..257 {
+        let scale = half(m, chars + i * 2)
+        for j in 0..16 {
+            let k = i * 16 + j
+            w[CHARS + k] = scale * m[chars + 514 + k].to_i8().to_f32()
+        }
+    }
+    let p = decode(m, chars + 257 * 18, mut w, CONV, 80, 48)
+    p = decode(m, p, mut w, LOCAL, 240, 32)
+    p = decode(m, p, mut w, WIDE, 240, 32)
+    p = decode(m, p, mut w, PROJ, 192, 128)
+    p = decode(m, p, mut w, PROJ_NORM, 0, 128)
+    p = decode(m, p, mut w, QKV, 128, 384)
+    p = decode(m, p, mut w, ATTN, 128, 128)
+    p = decode(m, p, mut w, STYLE, 64, 64)
+    p = decode(m, p, mut w, STYLE_NORM, 0, 64)
+    p = decode(m, p, mut w, FUSE, 256, 384)
+    p = decode(m, p, mut w, FUSE_NORM, 0, 384)
+    let end = decode(m, p, mut w, OUTPUT, 384, 256)
+    assert end == m.len() && w.len() == LUT + 5 * 257 * 48
+
+    // Index 0 is the zero-padding vector, not the learned character 0.
+    for tap in 0..5 {
+        for b in 1..257 {
+            let dst = LUT + (tap * 257 + b) * 48
+            for i in 0..16 {
+                let v = w[CHARS + b * 16 + i]
+                let row = CONV + (1 + tap * 16 + i) * 48
+                for j in 0..48 { w[dst + j] += v * w[row + j] }
+            }
+        }
+    }
+}
+
+// Keep 32 output channels in registers. Inputs accumulate in the same order
+// as the Rust encoder, without a horizontal reduction or relaxed SIMD.
+@overflow(wrap)
+priv fn linear(w: [f32], base: u64, x: [f32], mut y: [f32]) {
+    let n = y.len()
+    let j: u64 = 0
+    while j + 32 <= n {
+        let pos = base + j * (x.len() + 1)
+        let tile = w[pos..pos + (x.len() + 1) * 32]
+        let a = std.simd.f32x4.load_slice(tile, 0)
+        let b = std.simd.f32x4.load_slice(tile, 4)
+        let c = std.simd.f32x4.load_slice(tile, 8)
+        let d = std.simd.f32x4.load_slice(tile, 12)
+        let e = std.simd.f32x4.load_slice(tile, 16)
+        let f = std.simd.f32x4.load_slice(tile, 20)
+        let g = std.simd.f32x4.load_slice(tile, 24)
+        let h = std.simd.f32x4.load_slice(tile, 28)
+        for i in 0..x.len() {
+            let row = tile[(i + 1) * 32..(i + 2) * 32]
+            let v = std.simd.f32x4.splat(x[i])
+            a = a + v * std.simd.f32x4.load_slice(row, 0)
+            b = b + v * std.simd.f32x4.load_slice(row, 4)
+            c = c + v * std.simd.f32x4.load_slice(row, 8)
+            d = d + v * std.simd.f32x4.load_slice(row, 12)
+            e = e + v * std.simd.f32x4.load_slice(row, 16)
+            f = f + v * std.simd.f32x4.load_slice(row, 20)
+            g = g + v * std.simd.f32x4.load_slice(row, 24)
+            h = h + v * std.simd.f32x4.load_slice(row, 28)
+        }
+        std.simd.f32x4.store_slice(a, mut y, j)
+        std.simd.f32x4.store_slice(b, mut y, j + 4)
+        std.simd.f32x4.store_slice(c, mut y, j + 8)
+        std.simd.f32x4.store_slice(d, mut y, j + 12)
+        std.simd.f32x4.store_slice(e, mut y, j + 16)
+        std.simd.f32x4.store_slice(f, mut y, j + 20)
+        std.simd.f32x4.store_slice(g, mut y, j + 24)
+        std.simd.f32x4.store_slice(h, mut y, j + 28)
+        j += 32
+    }
+}
+
+priv fn gelu(x: f32) -> f32 {
+    let a = x.abs() * 0.70710677
+    let t: f32 = 1.0 / (1.0 + 0.3275911 * a)
+    let poly: f32 = ((((1.0614054 * t - 1.453152) * t + 1.4214137) * t - 0.28449674) * t + 0.2548296) * t
+    let erf: f32 = 1.0 - poly * (-a * a).exp()
+    0.5 * x * (1.0 + (if x < 0.0 { -erf } else { erf }))
+}
+
+priv fn layer_norm(w: [f32], base: u64, mut x: [f32], activate: bool) {
+    let mean: f32 = 0.0
+    for i in 0..x.len() { mean += x[i] }
+    mean /= x.len().to_f32()
+    let sq: f32 = 0.0
+    for i in 0..x.len() {
+        let d = x[i] - mean
+        sq += d * d
+    }
+    let inv: f32 = 1.0 / (sq / x.len().to_f32() + 1e-5).sqrt()
+    for i in 0..x.len() {
+        let v = (x[i] - mean) * inv * w[base + i] + w[base + x.len() + i]
+        x[i] = if activate { gelu(v) } else { v }
+    }
+}

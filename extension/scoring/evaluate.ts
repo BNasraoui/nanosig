@@ -1,4 +1,4 @@
-import type { Encoder, ScoreRequest, ScoreResult } from '../types.js'
+import type { Encoder, ScoreRequest, ScoreResult, Vector } from '../types.js'
 import { required } from '../errors.js'
 import { cosine } from '../tiny.js'
 import { prepare, libraryContext } from './context.js'
@@ -31,14 +31,20 @@ function typicality(encode: Encoder, text: string, saved: string[]) {
   }
 }
 
-export function evaluate(encode: Encoder, request: ScoreRequest): ScoreResult {
+export function evaluate(
+  encode: Encoder,
+  request: ScoreRequest,
+  fingerprint?: (id: string, texts: string[]) => Vector | undefined,
+): ScoreResult {
   const { kind, library, query } = request
   if (kind === 'context') return { kind, context: libraryContext(encode, query, library) }
   const source = prepare(query)
   if (kind === 'ranking') {
-    const vector = collectionVector(encode, source)
+    const vectorFor = (texts: string[], id?: string) =>
+      (id ? fingerprint?.(id, texts) : undefined) ?? collectionVector(encode, texts)
+    const vector = vectorFor(source, request.sourceId)
     const scores = library.map((c) =>
-      cosine(vector, collectionVector(encode, prepare(c.samples.map((s) => s.text)))),
+      cosine(vector, vectorFor(prepare(c.samples.map((s) => s.text)), c.id)),
     )
     return { kind, scores }
   }

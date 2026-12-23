@@ -1,0 +1,55 @@
+namespace nano;
+
+@export("nano_encode")
+pub fn encode(data: [u8], model: [u8], lex: [u8], mut w: [f32], mut out: [f32], ready: u32,
+    mut scratch: [f32], mut keys: [u64], mut order: [u16], post_only: u32) -> u32 {
+    if ready == 0 { init(model, mut w) }
+    if data.len() == 0 || !std.bytes.is_valid_utf8(data) { return 0 }
+    for i in 0..256 { out[i] = 0.0 }
+    let start: u64 = 0
+    let count: u64 = 0
+    for i in 0..=data.len() {
+        if i < data.len() && data[i] != 0 { continue }
+        if post_only != 0 && i < data.len() { return 0 }
+        if count == 100 || i == start { return 0 }
+        let post = data[start..i]
+        if !accumulate(post, model, lex, w, mut out, mut scratch, mut keys, mut order) { return 0 }
+        count += 1
+        start = i + 1
+    }
+    // The index pools these vectors later, in the requested collection order.
+    if post_only != 0 { return 1 }
+    let inv: f32 = 1.0 / count.to_f32()
+    for i in 0..256 { out[i] *= inv }
+    if normalize(mut out) { 1 } else { 0 }
+}
+
+priv fn normalize(mut x: [f32]) -> bool {
+    let sum: f32 = 0.0
+    for i in 0..x.len() { sum += x[i] * x[i] }
+    let norm = sum.sqrt()
+    if !norm.is_finite() || norm < 1e-12 { return false }
+    for v in mut x { v /= norm }
+    true
+}
+
+priv fn accumulate(data: [u8], model: [u8], lex: [u8], w: [f32], mut out: [f32],
+    mut scratch: [f32], mut keys: [u64], mut order: [u16]) -> bool {
+    let features = [0.0f32; 256]
+    let raw = [0.0f32; 64]
+    if !style(data, model, lex, mut raw, mut keys) { return false }
+    // Chunk states are dead when the sparse bag begins. Both stages
+    // overwrite each live entry before reading it.
+    chunks(data, w, mut features[..128], mut scratch)
+    bag(data, model, w, mut features[128..192], mut scratch, mut order)
+    linear(w, STYLE, raw, mut features[192..])
+    layer_norm(w, STYLE_NORM, mut features[192..], true)
+    let hidden = [0.0f32; 384]
+    linear(w, FUSE, features, mut hidden)
+    layer_norm(w, FUSE_NORM, mut hidden, true)
+    let result = [0.0f32; 256]
+    linear(w, OUTPUT, hidden, mut result)
+    if !normalize(mut result) { return false }
+    for i in 0..256 { out[i] += result[i] }
+    true
+}
